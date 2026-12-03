@@ -1163,6 +1163,14 @@ class TestBazaRbEdge < Minitest::Test
     assert_equal('The ID of the job must be an Integer', assert_raises(RuntimeError) { fake_baza.pull(42.5) }.message)
   end
 
+  def test_returns_the_verdict_from_the_server
+    WebMock.disable_net_connect!
+    ['', 'verification failed at step 3'].each do |body|
+      stub_request(:get, 'https://example.org/jobs/42/verified.txt').to_return(body:)
+      assert_equal(body, fake_baza.verified(42))
+    end
+  end
+
   def test_finished_raises_when_id_is_not_integer
     assert_equal(
       'The ID of the job must be an Integer',
