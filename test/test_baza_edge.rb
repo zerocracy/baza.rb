@@ -256,7 +256,7 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
-  def test_push_switches_to_chunked_transfer_only_above_the_limit
+  def test_chunks_only_above_the_limit
     WebMock.disable_net_connect!
     baza = BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false)
     parts = []
