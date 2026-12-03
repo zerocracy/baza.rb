@@ -256,6 +256,21 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_push_switches_to_chunked_transfer_only_above_the_limit
+    WebMock.disable_net_connect!
+    baza = BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false)
+    parts = []
+    stub_request(:put, 'https://example.org/push/sample').to_return do |request|
+      parts << [request.headers['X-Zerocracy-Chunk'], request.body]
+      { status: 200, body: 'OK' }
+    end
+    baza.push('sample', 'abcd', [], chunk_size: 4)
+    assert_equal([[nil, 'abcd']], parts)
+    parts.clear
+    baza.push('sample', 'abcde', [], chunk_size: 4)
+    assert_equal([['0', 'abcd'], ['1', 'e'], ['2', '']], parts)
+  end
+
   def test_push_with_meta
     WebMock.enable_net_connect!
     assert_equal(
