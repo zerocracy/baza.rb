@@ -732,6 +732,17 @@ class TestBazaRbEdge < Minitest::Test
   # out, the outer retry re-entered the whole block and ran the user's yield
   # again. The block must execute exactly once per enter() call, even when the
   # POST fails transiently.
+  def test_enter_skips_the_block_for_an_empty_cached_result
+    WebMock.disable_net_connect!
+    cached = stub_request(:get, 'https://example.org/result?badge=empty-result').to_return(status: 200, body: '')
+    result = fake_baza.enter('simple', 'empty-result', 'already processed', nil) do
+      flunk('enter ran the block for an empty cached result')
+    end
+    assert_equal('', result)
+    assert_requested(cached, times: 1)
+    assert_not_requested(:post, 'https://example.org/valves')
+  end
+
   def test_enter_yields_once_on_post_timeout
     WebMock.disable_net_connect!
     stub_request(:get, %r{https://example\.org:443/result}).to_return(status: 204, body: '')
