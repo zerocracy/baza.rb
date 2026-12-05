@@ -727,6 +727,15 @@ class TestBazaRbEdge < Minitest::Test
     end
   end
 
+  def test_enter_uses_empty_cached_result
+    WebMock.disable_net_connect!
+    lookup = 'https://example.org/result?badge=empty-result'
+    stub_request(:get, lookup).to_return(status: 200, body: '')
+    assert_equal('', fake_baza.enter('simple', 'empty-result', 'already processed', nil) { flunk('cache miss') })
+    assert_requested(:get, lookup, times: 1)
+    assert_not_requested(:post, 'https://example.org/valves')
+  end
+
   # Reproduces zerocracy/baza.rb#303: BazaRb#enter wrapped the GET cache check,
   # the user block, and the POST in a single retry region. When the POST timed
   # out, the outer retry re-entered the whole block and ran the user's yield
