@@ -288,12 +288,12 @@ class TestBazaRb < Minitest::Test
       )
     interaction
       .given('user is authenticated')
-      .given('product exists', { 'pname' => 'pact1' })
+      .given('product exists', { 'pname' => 'pact-1' })
       .given('CSRF token exists', { 'token' => 'swordfish' })
       .upon_receiving('a lock request')
       .with_request(
         method: 'POST',
-        path: match_regex(%r{^/lock/[a-z0-9]+$}, '/lock/pact1'),
+        path: match_regex(%r{^/lock/[a-z0-9-]{1,32}$}, '/lock/pact-1'),
         headers: { 'Content-Type' => 'application/x-www-form-urlencoded' },
         body: {
           '_csrf' => csrf,
@@ -302,7 +302,7 @@ class TestBazaRb < Minitest::Test
       )
       .will_respond_with(status: 302)
     execute do |server|
-      client(server.port).lock('pact1', 'the-owner')
+      client(server.port).lock('pact-1', 'the-owner')
     end
   end
 
@@ -318,13 +318,13 @@ class TestBazaRb < Minitest::Test
       )
     interaction
       .given('user is authenticated')
-      .given('product exists', { 'pname' => 'pact25' })
-      .given('product is locked', { 'pname' => 'pact25', 'owner' => 'Jeff Lebowski' })
+      .given('product exists', { 'pname' => 'pact-25' })
+      .given('product is locked', { 'pname' => 'pact-25', 'owner' => 'Jeff Lebowski' })
       .given('CSRF token exists', { 'token' => 'swordfish' })
       .upon_receiving('an unlock request')
       .with_request(
         method: 'POST',
-        path: match_regex(%r{^/unlock/.+$}, '/unlock/pact25'),
+        path: match_regex(%r{^/unlock/[a-z0-9-]{1,32}$}, '/unlock/pact-25'),
         headers: { 'Content-Type' => 'application/x-www-form-urlencoded' },
         body: {
           '_csrf' => csrf,
@@ -333,7 +333,7 @@ class TestBazaRb < Minitest::Test
       )
       .will_respond_with(status: 302)
     execute do |server|
-      assert(client(server.port).unlock('pact25', 'Jeff Lebowski'))
+      assert(client(server.port).unlock('pact-25', 'Jeff Lebowski'))
     end
   end
 
@@ -342,36 +342,36 @@ class TestBazaRb < Minitest::Test
       .given('user is authenticated')
       .given('user is rich')
       .given('queue is empty')
-      .given('product exists', { 'pname' => 'pact72' })
+      .given('product exists', { 'pname' => 'pact-72' })
       .upon_receiving('a push request')
       .with_request(
         method: 'PUT',
-        path: match_regex(%r{/push/[a-z0-9]+}, '/push/pact72'),
+        path: match_regex(%r{^/push/[a-z0-9-]{1,32}$}, '/push/pact-72'),
         body: Factbase.new.export,
         headers: { 'Content-Type' => 'application/octet-stream' }
       )
       .will_respond_with(
         status: 200,
-        body: match_regex(/^.+$/, 'Received 4 bytes as push-5-pact72'),
+        body: match_regex(/^.+$/, 'Received 4 bytes as push-5-pact-72'),
         headers: {
           'Content-Type' => 'text/plain',
           'X-Zerocracy-JobId' => match_regex(/^[0-9]+$/, '890')
         }
       )
     execute do |server|
-      client(server.port).push('pact72', Factbase.new.export, [])
+      client(server.port).push('pact-72', Factbase.new.export, [])
     end
   end
 
   def test_finds_recent_job
     interaction
       .given('user is authenticated')
-      .given('product exists', { 'pname' => 'pact61' })
-      .given('job exists', { 'id' => 124, 'pname' => 'pact61' })
+      .given('product exists', { 'pname' => 'pact-61' })
+      .given('job exists', { 'id' => 124, 'pname' => 'pact-61' })
       .upon_receiving('a recent job check')
       .with_request(
         method: 'GET',
-        path: match_regex(%r{/recent/[a-z0-9]+\.txt}, '/recent/pact61.txt')
+        path: match_regex(%r{^/recent/[a-z0-9-]{1,32}\.txt$}, '/recent/pact-61.txt')
       )
       .will_respond_with(
         status: 200,
@@ -379,18 +379,18 @@ class TestBazaRb < Minitest::Test
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
-      assert_equal(124, client(server.port).recent('pact61'))
+      assert_equal(124, client(server.port).recent('pact-61'))
     end
   end
 
   def test_checks_product_existence
     interaction
       .given('user is authenticated')
-      .given('product exists', { 'pname' => 'pact74' })
+      .given('product exists', { 'pname' => 'pact-74' })
       .upon_receiving('an exists check')
       .with_request(
         method: 'GET',
-        path: match_regex(%r{^/exists/[a-z0-9]+$}, '/exists/pact74')
+        path: match_regex(%r{^/exists/[a-z0-9-]{1,32}$}, '/exists/pact-74')
       )
       .will_respond_with(
         status: 200,
@@ -398,7 +398,7 @@ class TestBazaRb < Minitest::Test
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
-      assert(client(server.port).name_exists?('pact74'))
+      assert(client(server.port).name_exists?('pact-74'))
     end
   end
 
@@ -475,13 +475,13 @@ class TestBazaRb < Minitest::Test
       )
     interaction
       .given('user is authenticated')
-      .given('product exists', { 'pname' => 'pact2' })
-      .given('product is locked', { 'pname' => 'pact2', 'owner' => 'Barack Obama' })
+      .given('product exists', { 'pname' => 'pact-2' })
+      .given('product is locked', { 'pname' => 'pact-2', 'owner' => 'Barack Obama' })
       .given('CSRF token exists', { 'token' => 'swordfish' })
       .upon_receiving('a lock request that fails')
       .with_request(
         method: 'POST',
-        path: match_regex(%r{^/lock/[a-z0-9]+$}, '/lock/pact2'),
+        path: match_regex(%r{^/lock/[a-z0-9-]{1,32}$}, '/lock/pact-2'),
         headers: { 'Content-Type' => 'application/x-www-form-urlencoded' },
         body: {
           '_csrf' => csrf,
@@ -491,7 +491,7 @@ class TestBazaRb < Minitest::Test
       .will_respond_with(status: 409)
     execute do |server|
       baza = client(server.port)
-      assert_raises(StandardError) { baza.lock('pact2', 'Donald Trump') }
+      assert_raises(StandardError) { baza.lock('pact-2', 'Donald Trump') }
     end
   end
 
@@ -663,8 +663,8 @@ class TestBazaRb < Minitest::Test
     csrf = match_regex(/^.+$/, 'swordfish')
     interaction
       .given('user is authenticated')
-      .given('product exists', { 'pname' => 'pact9' })
-      .given('valve missing', { 'badge' => 'bar', 'pname' => 'pact9' })
+      .given('product exists', { 'pname' => 'pact-9' })
+      .given('valve missing', { 'badge' => 'bar', 'pname' => 'pact-9' })
       .upon_receiving('an enter request without cached result')
       .with_request(
         method: 'GET',
@@ -685,8 +685,8 @@ class TestBazaRb < Minitest::Test
       )
     interaction
       .given('user is authenticated')
-      .given('product exists', { 'pname' => 'pact9' })
-      .given('job exists', { 'id' => 183, 'pname' => 'pact9' })
+      .given('product exists', { 'pname' => 'pact-9' })
+      .given('job exists', { 'id' => 183, 'pname' => 'pact-9' })
       .given('CSRF token exists', { 'token' => 'swordfish' })
       .upon_receiving('a valve creation request')
       .with_request(
@@ -697,7 +697,7 @@ class TestBazaRb < Minitest::Test
         body: {
           '_csrf' => csrf,
           'badge' => match_regex(/^[a-z0-9.-]+$/, 'bar'),
-          'pname' => match_regex(/^[a-z0-9]+$/, 'pact9'),
+          'pname' => match_regex(/^[a-z0-9-]{1,32}$/, 'pact-9'),
           'result' => match_regex(/^.+$/, 'after'),
           'why' => match_regex(/^.+$/, 'no reason')
         }
@@ -705,22 +705,22 @@ class TestBazaRb < Minitest::Test
       .will_respond_with(status: 302)
     execute do |server|
       baza = client(server.port)
-      assert_equal('after', baza.enter('pact9', 'bar', 'no reason', 183) { 'after' })
+      assert_equal('after', baza.enter('pact-9', 'bar', 'no reason', 183) { 'after' })
     end
   end
 
   def test_finds_durable
     interaction
       .given('user is authenticated')
-      .given('product exists', { 'pname' => 'pact10' })
-      .given('durable exists', { 'id' => 32, 'file' => 'bar.txt', 'pname' => 'pact10' })
+      .given('product exists', { 'pname' => 'pact-10' })
+      .given('durable exists', { 'id' => 32, 'file' => 'bar.txt', 'pname' => 'pact-10' })
       .upon_receiving('a durable find request')
       .with_request(
         method: 'GET',
         path: '/durable-find',
         query: {
           'file' => match_regex(/[a-z0-9.]+/, 'bar.txt'),
-          'pname' => match_regex(/^[a-z0-9]+$/, 'pact10')
+          'pname' => match_regex(/^[a-z0-9-]{1,32}$/, 'pact-10')
         }
       )
       .will_respond_with(
@@ -729,27 +729,27 @@ class TestBazaRb < Minitest::Test
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
-      assert_equal(32, client(server.port).durable_find('pact10', 'bar.txt'))
+      assert_equal(32, client(server.port).durable_find('pact-10', 'bar.txt'))
     end
   end
 
   def test_doesnt_find_durable
     interaction
       .given('user is authenticated')
-      .given('product exists', { 'pname' => 'pact11' })
-      .given('durable missing', { 'file' => 'bar.txt', 'pname' => 'pact11' })
+      .given('product exists', { 'pname' => 'pact-11' })
+      .given('durable missing', { 'file' => 'bar.txt', 'pname' => 'pact-11' })
       .upon_receiving('a durable find request that returns not found')
       .with_request(
         method: 'GET',
         path: '/durable-find',
         query: {
           'file' => match_regex(/[a-z0-9.]+/, 'bar.txt'),
-          'pname' => match_regex(/^[a-z0-9]+$/, 'pact11')
+          'pname' => match_regex(/^[a-z0-9-]{1,32}$/, 'pact-11')
         }
       )
       .will_respond_with(status: 404)
     execute do |server|
-      assert_nil(client(server.port).durable_find('pact11', 'bar.txt'))
+      assert_nil(client(server.port).durable_find('pact-11', 'bar.txt'))
     end
   end
 
