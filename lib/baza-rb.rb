@@ -188,7 +188,9 @@ class BazaRb
     stdout = ''
     elapsed(@loog, level: Logger::INFO) do
       stdout = get(home.append('stdout').append("#{id}.txt")).body
-      throw(:"The stdout of the job ##{id} has #{stdout.split("\n").count} lines")
+      lines = stdout.count("\n")
+      lines += 1 unless stdout.empty? || stdout.end_with?("\n")
+      throw(:"The stdout of the job ##{id} has #{lines} #{lines == 1 ? 'line' : 'lines'}")
     end
     stdout
   end
