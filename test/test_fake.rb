@@ -418,4 +418,31 @@ class TestFake < Minitest::Test
   def test_csrf
     assert_equal('fake-csrf-token', BazaRb::Fake.new.csrf)
   end
+
+  def test_durable_load_rejects_bad_paths
+    fake = BazaRb::Fake.new
+    assert_equal(
+      'The "file" of the durable may not be empty',
+      assert_raises(RuntimeError) { fake.durable_load(42, '') }.message
+    )
+    Dir.mktmpdir do |dir|
+      assert_equal(
+        "The path '#{dir}' is a directory",
+        assert_raises(RuntimeError) { fake.durable_load(42, dir) }.message
+      )
+    end
+  end
+
+  def test_durable_load_parity_for_invalid_paths
+    fake = BazaRb::Fake.new
+    baza = BazaRb.new('127.0.0.1', 80, '000')
+    Dir.mktmpdir do |dir|
+      ['', dir].each do |path|
+        assert_equal(
+          assert_raises(RuntimeError) { baza.durable_load(42, path) }.message,
+          assert_raises(RuntimeError) { fake.durable_load(42, path) }.message
+        )
+      end
+    end
+  end
 end

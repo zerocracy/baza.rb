@@ -165,6 +165,8 @@ class BazaRb::Fake
   def durable_load(id, file)
     checkid(id)
     raise(RuntimeError, 'The "file" of the durable is nil') if file.nil?
+    raise(RuntimeError, 'The "file" of the durable may not be empty') if file.empty?
+    raise(RuntimeError, "The path '#{file}' is a directory") if File.directory?(file)
     File.write(file, '')
   end
 

@@ -381,6 +381,8 @@ class BazaRb
     raise(RuntimeError, 'The ID of the durable must be an Integer') unless id.is_a?(Integer)
     raise(RuntimeError, 'The ID of the durable must be a positive integer') unless id.positive?
     raise(RuntimeError, 'The "file" of the durable is nil') if file.nil?
+    raise(RuntimeError, 'The "file" of the durable may not be empty') if file.empty?
+    raise(RuntimeError, "The path '#{file}' is a directory") if File.directory?(file)
     elapsed(@loog, level: Logger::INFO) do
       download(home.append('durables').append(id), file)
       throw(:"Durable ##{id} loaded #{File.size(file)} bytes from #{@host}")
