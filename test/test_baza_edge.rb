@@ -1458,6 +1458,39 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(payload, 'owner=owner')
   end
 
+  def test_initialize_rejects_invalid_retries
+    [nil, -1, -5, '2', 1.5].each do |bad|
+      assert_equal(
+        'The "retries" must be a non-negative Integer',
+        assert_raises(RuntimeError) { BazaRb.new('example.org', 443, '000', retries: bad) }.message
+      )
+    end
+    refute_nil(BazaRb.new('example.org', 443, '000', retries: 0))
+  end
+
+  def test_initialize_rejects_invalid_pause
+    [nil, -1, -3, 'bad', 1.5].each do |bad|
+      assert_includes(
+        assert_raises(RuntimeError) { BazaRb.new('example.org', 443, '000', pause: bad) }.message,
+        'Invalid pause value'
+      )
+    end
+    orig = ENV.fetch('BAZA_BACKOFF', nil)
+    begin
+      %w[abc -2].push('').each do |bad|
+        ENV['BAZA_BACKOFF'] = bad
+        assert_includes(
+          assert_raises(RuntimeError) { BazaRb.new('example.org', 443, '000') }.message,
+          'Invalid pause value'
+        )
+      end
+      ENV['BAZA_BACKOFF'] = '3'
+      assert_equal(3, BazaRb.new('example.org', 443, '000').instance_variable_get(:@pause))
+    ensure
+      orig.nil? ? ENV.delete('BAZA_BACKOFF') : ENV['BAZA_BACKOFF'] = orig
+    end
+  end
+
   private
 
   def with_gzip(coding)
