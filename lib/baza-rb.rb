@@ -855,7 +855,7 @@ class BazaRb
         break if e.to_i == total.to_i - 1
         break if total == '0'
         chunk += 1
-        sleep(1) if rheaders['Content-Length'].to_i.zero?
+        sleep(1) if slice.empty?
       end
       throw(:"Downloaded #{File.size(file)} bytes in #{chunk + 1} chunks from #{uri}")
     end
