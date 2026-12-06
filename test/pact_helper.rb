@@ -92,6 +92,14 @@ module Pact
           end
         end
 
+        def response(part, headers, type, body)
+          mime = type.to_s.split(';', 2).first
+          if body.encoding == Encoding::ASCII_8BIT && (type.nil? || mime&.strip&.casecmp?('application/octet-stream'))
+            return write(part, headers, body, type || 'application/octet-stream')
+          end
+          PactFfi.with_body(@pact_interaction, part, type || 'text/plain', body)
+        end
+
         public
 
         def with_request(method: nil, path: nil, query: {}, headers: {}, body: nil)
@@ -133,7 +141,7 @@ module Pact
           return self unless body
           type = headers['Content-Type'] || headers['content-type']
           if body.is_a?(String)
-            PactFfi.with_body(@pact_interaction, part, type || 'text/plain', body)
+            response(part, headers, type, body)
           elsif body.is_a?(Pact::V2::Matchers::Base) && type && !type.include?('json')
             PactFfi.with_body(@pact_interaction, part, type, body.as_basic['value'].to_s)
             PactFfi.with_matching_rules(@pact_interaction, part, matchers(body))

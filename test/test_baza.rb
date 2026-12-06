@@ -443,10 +443,25 @@ class TestBazaRb < Minitest::Test
     end
   end
 
+  def test_pact_retains_urlencoded_response_bytes
+    interaction
+      .upon_receiving('an encoded response')
+      .with_request(method: 'GET', path: '/encoded')
+      .will_respond_with(
+        status: 200, headers: { 'Content-Type' => 'application/x-www-form-urlencoded' }, body: 'q=one'.b
+      )
+    server = Pact::V2::Consumer::MockServer.create_for_http!(pact: config.pact_handle, host: '127.0.0.1', port: 0)
+    assert_equal('q=one', Typhoeus.get("http://127.0.0.1:#{server.port}/encoded").body)
+    assert_predicate(server, :matched?)
+  ensure
+    server&.cleanup
+    config.reset_pact
+  end
+
   def test_pulls_factbase_file
     fb = Factbase.new
-    fb.insert.then { |f| f.foo = 3.1416 }
-    fb.export
+    fb.insert.then { |f| f.foo = "before\0after" }
+    body = fb.export
     interaction
       .given('user is authenticated')
       .given('product exists', { 'pname' => 'pact93' })
@@ -457,9 +472,12 @@ class TestBazaRb < Minitest::Test
         method: 'GET',
         path: match_regex(%r{^/pull/[1-9][0-9]*\.fb$}, '/pull/47.fb')
       )
-      .will_respond_with(status: match_status_code('success'))
+      .will_respond_with(
+        status: match_status_code('success'), body:,
+        headers: { 'Content-Type' => 'application/octet-stream' }
+      )
     execute do |server|
-      assert(client(server.port).pull(47))
+      assert_equal(body, client(server.port).pull(47))
     end
   end
 
