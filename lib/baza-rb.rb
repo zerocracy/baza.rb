@@ -904,7 +904,7 @@ class BazaRb
       loop do
         params[:headers]['X-Zerocracy-Chunk'] = chunk.to_s if total > chunk_size
         source.seek(chunk_size * chunk)
-        slice = source.read(chunk_size) || ''
+        slice = source.read([chunk_size, total].min) || ''
         params[:body] = slice
         params[:headers]['Content-Length'] = slice.bytesize.to_s
         params = zipped(params) if @compress

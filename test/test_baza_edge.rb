@@ -1191,6 +1191,18 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_upload_with_large_chunk_bound
+    WebMock.disable_net_connect!
+    url = 'https://example.org/durables/42'
+    stub_request(:put, url).with(body: 'abc').to_return(status: 200)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'snapshot')
+      File.binwrite(path, 'abc')
+      BazaRb.new('example.org', 443, '000', compress: false).durable_save(42, path, chunk_size: 2**100)
+    end
+    assert_requested(:put, url, times: 1)
+  end
+
   def test_chunked_upload_keeps_the_original_source
     WebMock.disable_net_connect!
     Dir.mktmpdir do |dir|
