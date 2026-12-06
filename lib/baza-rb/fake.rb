@@ -212,7 +212,11 @@ class BazaRb::Fake
     raise(RuntimeError, 'The "summary" is nil') if summary.nil?
     raise(RuntimeError, "The summary #{summary.inspect} is empty") if summary.empty?
     checkid(job) unless job.nil?
-    raise(RuntimeError, 'The "badge" must be a String') if !badge.nil? && !badge.is_a?(String)
+    unless badge.nil?
+      raise(RuntimeError, 'The "badge" must be a String') unless badge.is_a?(String)
+      raise(RuntimeError, 'The "badge" may not be empty') if badge.empty?
+      raise(RuntimeError, "The badge #{badge.inspect} is not valid") unless badge.match?(/\A.+\z/)
+    end
     42
   end
 

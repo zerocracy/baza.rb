@@ -1458,6 +1458,22 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(payload, 'owner=owner')
   end
 
+  def test_transfer_rejects_empty_and_multiline_badge
+    WebMock.disable_net_connect!
+    baza = fake_baza(compress: false)
+    assert_equal(
+      'The "badge" may not be empty',
+      assert_raises(RuntimeError) { baza.transfer('jeff', 1.0, 'pay', badge: '') }.message
+    )
+    ["bad\nbadge", "bad\r\nbadge", "\nbad"].each do |badge|
+      assert_equal(
+        "The badge #{badge.inspect} is not valid",
+        assert_raises(RuntimeError) { baza.transfer('jeff', 1.0, 'pay', badge:) }.message
+      )
+    end
+    assert_not_requested(:get, 'https://example.org:443/csrf')
+  end
+
   private
 
   def with_gzip(coding)
