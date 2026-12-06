@@ -887,27 +887,24 @@ class BazaRb
   # @param [Integer] chunk_size Maximum size of each chunk in bytes
   # @raise [ServerFailure] If the upload fails
   def upload(uri, file, extra = {}, chunk_size: DEFAULT_CHUNK_SIZE)
+    File.open(file, 'rb') { |source| transmit(uri, source, extra, chunk_size) }
+  end
+
+  def transmit(uri, source, extra, chunk_size)
     params = {
       connecttimeout: @timeout,
       timeout: @timeout,
       headers: headers.merge(extra).merge('Content-Type' => 'application/octet-stream')
     }
-    total = File.size(file)
+    total = source.size
     chunk = 0
     sent = 0
     rewinds = 0
     elapsed(@loog, level: Logger::INFO) do
       loop do
-        slice =
-          if total > chunk_size
-            File.open(file, 'rb') do |f|
-              params[:headers]['X-Zerocracy-Chunk'] = chunk.to_s
-              f.seek(chunk_size * chunk)
-              f.read(chunk_size) || ''
-            end
-          else
-            File.binread(file)
-          end
+        params[:headers]['X-Zerocracy-Chunk'] = chunk.to_s if total > chunk_size
+        source.seek(chunk_size * chunk)
+        slice = source.read(chunk_size) || ''
         params[:body] = slice
         params[:headers]['Content-Length'] = slice.bytesize.to_s
         params = zipped(params) if @compress

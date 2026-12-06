@@ -1191,6 +1191,24 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_chunked_upload_keeps_the_original_source
+    WebMock.disable_net_connect!
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'durable')
+      replacement = File.join(dir, 'next')
+      File.binwrite(path, 'abcd')
+      File.binwrite(replacement, 'WXYZ')
+      bodies = []
+      stub_request(:put, 'https://example.org/durables/42').to_return do |req|
+        bodies << req.body
+        File.rename(replacement, path) if bodies.one?
+        { status: 200 }
+      end
+      BazaRb.new('example.org', 443, '000', compress: false).durable_save(42, path, chunk_size: 2)
+      assert_equal(['ab', 'cd', ''], bodies)
+    end
+  end
+
   def test_upload_switches_host_mid_chunks
     WebMock.disable_net_connect!
     Dir.mktmpdir do |dir|
