@@ -1458,6 +1458,43 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(payload, 'owner=owner')
   end
 
+  def test_download_aborts_on_empty_partials
+    WebMock.disable_net_connect!
+    baza = BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false, retries: 1, pause: 0)
+    stub_request(:get, 'https://example.org:443/durables/691')
+      .with(headers: { 'Range' => 'bytes=0-' })
+      .to_return(status: 206, body: '', headers: { 'Content-Range' => 'bytes 0-0/*' })
+    Dir.mktmpdir do |dir|
+      assert_includes(
+        assert_raises(BazaRb::ServerFailure) { baza.durable_load(691, File.join(dir, 'out.bin')) }.message,
+        'Too many empty 206 responses'
+      )
+    end
+    assert_requested(:get, 'https://example.org:443/durables/691', times: 2)
+  end
+
+  def test_download_resets_empty_partials
+    WebMock.disable_net_connect!
+    baza = BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false, retries: 1, pause: 0)
+    stub_request(:get, 'https://example.org:443/durables/691')
+      .with(headers: { 'Range' => 'bytes=0-' })
+      .to_return(
+        { status: 206, body: '', headers: { 'Content-Range' => 'bytes 0-0/*' } },
+        { status: 206, body: 'abc', headers: { 'Content-Range' => 'bytes 0-2/6' } }
+      )
+    stub_request(:get, 'https://example.org:443/durables/691')
+      .with(headers: { 'Range' => 'bytes=3-' })
+      .to_return(
+        { status: 206, body: '', headers: { 'Content-Range' => 'bytes 3-3/*' } },
+        { status: 206, body: 'def', headers: { 'Content-Range' => 'bytes 3-5/6' } }
+      )
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'out.bin')
+      baza.durable_load(691, file)
+      assert_equal('abcdef', File.binread(file))
+    end
+  end
+
   private
 
   def with_gzip(coding)
