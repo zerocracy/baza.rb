@@ -1458,6 +1458,38 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(payload, 'owner=owner')
   end
 
+  def test_lock_methods_reject_multiline_owner
+    WebMock.disable_net_connect!
+    baza = fake_baza(compress: false)
+    ["alice\nbob", "alice\r\nbob", "\nalice", "alice\n"].each do |owner|
+      [
+        proc { baza.lock('simple', owner) },
+        proc { baza.unlock('simple', owner) },
+        proc { baza.durable_lock(42, owner) },
+        proc { baza.durable_unlock(42, owner) }
+      ].each do |call|
+        assert_equal("The owner #{owner.inspect} is not valid", assert_raises(RuntimeError, &call).message)
+      end
+    end
+    assert_not_requested(:get, 'https://example.org:443/csrf')
+  end
+
+  def test_lock_methods_accept_single_line_owner
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://example.org:443/csrf').to_return(body: 'tok')
+    stub_request(:post, %r{https://example\.org:443/(lock|unlock|durables/42/(lock|unlock))}).to_return(status: 302)
+    baza = fake_baza(compress: false)
+    owner = 'Jeff Lebowski <jeff@example.org>'
+    baza.lock('simple', owner)
+    baza.unlock('simple', owner)
+    baza.durable_lock(42, owner)
+    baza.durable_unlock(42, owner)
+    assert_requested(:post, 'https://example.org:443/lock/simple', times: 1)
+    assert_requested(:post, 'https://example.org:443/unlock/simple', times: 1)
+    assert_requested(:post, 'https://example.org:443/durables/42/lock', times: 1)
+    assert_requested(:post, 'https://example.org:443/durables/42/unlock', times: 1)
+  end
+
   private
 
   def with_gzip(coding)
