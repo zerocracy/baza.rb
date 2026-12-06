@@ -841,24 +841,41 @@ class BazaRb
             raise(BazaRb::BadCompression, "#{msg.compact.join(', ')} (#{e.message})")
           end
         end
+        if ret.code == 206
+          range, total = crange(rheaders)
+          last = rangeend(range, total, File.size(file))
+        end
         File.open(file, modes.fetch(ret.code)) do |f|
           msg << "added to existing #{File.size(file)} bytes"
           f.write(slice)
         end
         @loog.debug(msg.compact.join(', '))
         break if ret.code == 200
-        range, total = crange(rheaders)
-        raise(RuntimeError, "Total size is not valid (#{total.inspect})") unless total.match?(/\A(?:\*|[0-9]+)\z/)
-        _b, e = range.split('-', 2)
-        raise(RuntimeError, "Range is not valid (#{range.inspect})") if e.nil?
-        raise(RuntimeError, "Range is not valid (#{range.inspect})") unless e.match?(/\A[0-9]+\z/)
-        break if e.to_i == total.to_i - 1
+        break if last == total.to_i - 1
         break if total == '0'
         chunk += 1
         sleep(1) if rheaders['Content-Length'].to_i.zero?
       end
       throw(:"Downloaded #{File.size(file)} bytes in #{chunk + 1} chunks from #{uri}")
     end
+  end
+
+  # Validate a Content-Range range/total pair for a 206 chunk at the given file offset.
+  #
+  # @param [String] range The byte range portion (e.g. "0-4")
+  # @param [String] total The total size portion (e.g. "10" or "*")
+  # @param [Integer] offset Current size of the local destination file
+  # @return [Integer] The validated end byte offset
+  # @raise [RuntimeError] If the range or total is malformed, inverted, or out of sync
+  def rangeend(range, total, offset)
+    raise(RuntimeError, "Total size is not valid (#{total.inspect})") unless total.match?(/\A(?:\*|[0-9]+)\z/)
+    b, e = range.split('-', 2)
+    raise(RuntimeError, "Range is not valid (#{range.inspect})") if e.nil?
+    raise(RuntimeError, "Range is not valid (#{range.inspect})") unless b.match?(/\A[0-9]+\z/) && e.match?(/\A[0-9]+\z/)
+    first = b.to_i
+    last = e.to_i
+    raise(RuntimeError, "Range is not valid (#{range.inspect})") if first > last || first != offset
+    last
   end
 
   def crange(headers)

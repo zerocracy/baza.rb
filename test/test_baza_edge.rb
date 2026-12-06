@@ -1458,6 +1458,41 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(payload, 'owner=owner')
   end
 
+  def test_download_rejects_out_of_sync_range_start
+    WebMock.disable_net_connect!
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'out.bin')
+      stub_request(:get, 'https://example.org:443/durables/701')
+        .with(headers: { 'Range' => 'bytes=0-' })
+        .to_return(status: 206, body: 'hello', headers: { 'Content-Range' => 'bytes 0-4/10' })
+      stub_request(:get, 'https://example.org:443/durables/701')
+        .with(headers: { 'Range' => 'bytes=5-' })
+        .to_return(status: 206, body: 'hello', headers: { 'Content-Range' => 'bytes 0-9/10' })
+      assert_includes(
+        assert_raises(RuntimeError) { fake_baza(compress: false).durable_load(701, file) }.message,
+        'Range is not valid ("0-9")'
+      )
+      assert_equal('hello', File.binread(file))
+    end
+  end
+
+  def test_download_rejects_inverted_range_start
+    WebMock.disable_net_connect!
+    ['bytes 8-4/10', 'bytes abc-4/10', 'bytes -4/10'].each_with_index do |hdr, idx|
+      Dir.mktmpdir do |dir|
+        file = File.join(dir, 'bad.bin')
+        stub_request(:get, "https://example.org:443/durables/#{702 + idx}")
+          .with(headers: { 'Range' => 'bytes=0-' })
+          .to_return(status: 206, body: 'x', headers: { 'Content-Range' => hdr })
+        assert_includes(
+          assert_raises(RuntimeError) { fake_baza(compress: false).durable_load(702 + idx, file) }.message,
+          'Range is not valid'
+        )
+        assert_equal('', File.binread(file))
+      end
+    end
+  end
+
   private
 
   def with_gzip(coding)
