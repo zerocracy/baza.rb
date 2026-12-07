@@ -97,7 +97,8 @@ class BazaRb
   def balance
     z = nil
     elapsed(@loog, level: Logger::INFO) do
-      z = Float(get(home.append('account').append('balance')).body, exception: false)
+      body = get(home.append('account').append('balance')).body.to_s.b
+      z = Float(body, exception: false) if body.match?(/\A\s*[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[Ee][+-]?\d+)?\s*\z/)
       raise(RuntimeError, 'invalid balance response from /account/balance: expected a finite number') unless z&.finite?
       throw(:"The balance is Ƶ#{z}, at #{@host}")
     end
