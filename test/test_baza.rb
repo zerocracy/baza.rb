@@ -67,12 +67,19 @@ class TestBazaRb < Minitest::Test
       .with_request(method: 'GET', path: '/whoami')
       .will_respond_with(
         status: 200,
-        body: match_regex(/^[a-z0-9-]+$/, 'jeff'),
+        body: match_regex(/^[a-zA-Z0-9-]+$/, 'jeff'),
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
       assert_equal('jeff', client(server.port).whoami)
     end
+    json = JSON.parse(File.read(File.join(PROJECT_ROOT, 'BazaRb-Zerocracy.json')))
+    pattern = Regexp.new(
+      json.fetch('interactions').find { |i| i.dig('request', 'path') == '/whoami' }
+        .dig('response', 'matchingRules', 'body', '$', 'matchers', 0, 'regex')
+    )
+    assert_match(pattern, 'User-42')
+    refute_match(pattern, 'bad login')
   end
 
   def test_reads_balance
@@ -111,7 +118,7 @@ class TestBazaRb < Minitest::Test
         headers: { 'Content-Type' => 'application/x-www-form-urlencoded' },
         body: {
           '_csrf' => csrf,
-          'human' => match_regex(/^[a-z0-9-]+$/, 'jeff'),
+          'human' => match_regex(/^[a-zA-Z0-9-]+$/, 'jeff'),
           'amount' => match_regex(/^[0-9]+\.[0-9]+$/, '42.500000'),
           'summary' => match_regex(/^.+$/, 'for fun')
         }
@@ -148,7 +155,7 @@ class TestBazaRb < Minitest::Test
         body: {
           '_csrf' => csrf,
           'job' => match_regex(/^[0-9]+$/, '555'),
-          'human' => match_regex(/^[a-z0-9-]+$/, 'jeff'),
+          'human' => match_regex(/^[a-zA-Z0-9-]+$/, 'jeff'),
           'amount' => match_regex(/^[0-9]+\.[0-9]+$/, '42.500000'),
           'summary' => match_regex(/^.+$/, 'for fun')
         }
@@ -183,7 +190,7 @@ class TestBazaRb < Minitest::Test
         body: {
           '_csrf' => csrf,
           'badge' => match_regex(/^.+$/, 'pay-reward-42'),
-          'human' => match_regex(/^[a-z0-9-]+$/, 'jeff'),
+          'human' => match_regex(/^[a-zA-Z0-9-]+$/, 'jeff'),
           'amount' => match_regex(/^[0-9]+\.[0-9]+$/, '42.500000'),
           'summary' => match_regex(/^.+$/, 'for fun')
         }
