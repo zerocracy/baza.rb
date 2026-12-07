@@ -851,6 +851,27 @@ class TestBazaRbEdge < Minitest::Test
   # :partial_file), BazaRb#checked must raise something that BazaRb#attempt
   # will retry, so an upload doesn't abort the whole pipeline on the first
   # transient failure.
+  def test_retries_a_truncated_successful_download
+    WebMock.disable_net_connect!(allow_localhost: true)
+    TCPServer.open('127.0.0.1', 0) do |server|
+      worker =
+        Thread.new do
+          %w[ab abcdef].each do |body|
+            socket = server.accept
+            begin
+              WEBrick::HTTPRequest.new(WEBrick::Config::HTTP).parse(socket)
+              socket.write("HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\n#{body}")
+            ensure
+              socket.close
+            end
+          end
+        end
+      assert_equal('abcdef', BazaRb.new('127.0.0.1', server.addr[1], 'test', ssl: false, retries: 1, pause: 0).pull(1))
+    ensure
+      worker&.kill&.join
+    end
+  end
+
   def test_checked_partial_file_is_retryable
     WebMock.disable_net_connect!
     fake = Typhoeus::Response.new(

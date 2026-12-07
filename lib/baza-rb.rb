@@ -691,13 +691,9 @@ class BazaRb
   # @return [Typhoeus::Response] The same response
   def checked(ret, allowed = [200])
     allowed = [allowed] unless allowed.is_a?(Array)
-    mtd = (ret.request.original_options[:method] || '???').upcase
+    mtd = (ret.request.original_options[:method] || '???').to_s.upcase
     url = ret.effective_url
-    if ret.return_code == :operation_timedout
-      msg = "#{mtd} #{url} timed out in #{ret.total_time}s"
-      @loog.error(msg)
-      raise(TimedOut, msg)
-    end
+    transport!(ret, mtd, allowed)
     log = "#{mtd} #{url} -> #{ret.code} (#{format('%0.2f', ret.total_time)}s)"
     if allowed.include?(ret.code)
       @loog.debug(log)
@@ -722,6 +718,19 @@ class BazaRb
     msg += hint(ret)
     @loog.error(msg)
     raise(ret.code.zero? ? ConnectionFailed : ServerFailure, msg)
+  end
+
+  # Detect transport errors that can survive the receipt of HTTP headers.
+  def transport!(ret, method, allowed)
+    if ret.return_code == :operation_timedout
+      msg = "#{method} #{ret.effective_url} timed out in #{ret.total_time}s"
+      @loog.error(msg)
+      raise(TimedOut, msg)
+    end
+    return unless method == 'GET' && ret.return_code == :partial_file && allowed.include?(ret.code)
+    msg = "#{method} #{ret.effective_url} -> #{ret.code}: #{ret.return_message} (r:#{ret.return_code})"
+    @loog.error(msg)
+    raise(ConnectionFailed, msg)
   end
 
   # Build a human hint explaining a failing HTTP response code.
