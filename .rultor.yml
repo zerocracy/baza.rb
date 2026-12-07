@@ -13,14 +13,14 @@ release:
   pre: false
   script: |-
     [[ "${tag}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit -1
+    sed -i "s/0\.0\.0/${tag}/g" lib/baza-rb/version.rb
+    git add lib/baza-rb/version.rb
+    git commit -m "version set to ${tag}"
     bundle exec rake
     mv BazaRb-Zerocracy.json pact.json
     git add pact.json
     git commit -m "pact JSON added"
     rm -rf *.gem
-    sed -i "s/0\.0\.0/${tag}/g" lib/baza-rb/version.rb
-    git add lib/baza-rb/version.rb
-    git commit -m "version set to ${tag}"
     gem build baza.rb.gemspec
     chmod 0600 ../rubygems.yml
     gem push *.gem --config-file ../rubygems.yml
