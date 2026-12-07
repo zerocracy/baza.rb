@@ -727,7 +727,7 @@ class BazaRb
       @loog.error(msg)
       raise(TimedOut, msg)
     end
-    return unless method == 'GET' && ret.return_code == :partial_file && allowed.include?(ret.code)
+    return unless method == 'GET' && %i[partial_file recv_error].include?(ret.return_code) && allowed.include?(ret.code)
     msg = "#{method} #{ret.effective_url} -> #{ret.code}: #{ret.return_message} (r:#{ret.return_code})"
     @loog.error(msg)
     raise(ConnectionFailed, msg)

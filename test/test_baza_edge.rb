@@ -852,23 +852,20 @@ class TestBazaRbEdge < Minitest::Test
   # will retry, so an upload doesn't abort the whole pipeline on the first
   # transient failure.
   def test_retries_a_truncated_successful_download
-    WebMock.disable_net_connect!(allow_localhost: true)
-    TCPServer.open('127.0.0.1', 0) do |server|
-      worker =
-        Thread.new do
-          %w[ab abcdef].each do |body|
-            socket = server.accept
-            begin
-              WEBrick::HTTPRequest.new(WEBrick::Config::HTTP).parse(socket)
-              socket.write("HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\n#{body}")
-            ensure
-              socket.close
-            end
-          end
-        end
-      assert_equal('abcdef', BazaRb.new('127.0.0.1', server.addr[1], 'test', ssl: false, retries: 1, pause: 0).pull(1))
-    ensure
-      worker&.kill&.join
+    [false, true].each do |reset|
+      with_interruption(reset:, status: '200 OK') do |client, methods|
+        assert_equal('abcdef', client.pull(1), "incomplete GET response (reset: #{reset})")
+        assert_equal(%w[GET GET], methods)
+      end
+    end
+  end
+
+  def test_keeps_interrupted_post_single
+    [false, true].each do |reset|
+      with_interruption(reset:, status: '302 Found') do |client, methods|
+        client.lock('demo', 'owner')
+        assert_equal(['POST'], methods, "repeated accepted POST (reset: #{reset})")
+      end
     end
   end
 
@@ -1480,6 +1477,34 @@ class TestBazaRbEdge < Minitest::Test
   end
 
   private
+
+  def with_interruption(reset:, status:)
+    WebMock.disable_net_connect!(allow_localhost: true)
+    TCPServer.open('127.0.0.1', 0) do |server|
+      port = server.addr[1]
+      stub_request(:get, "http://127.0.0.1:#{port}/csrf").to_return(body: 'fixture')
+      methods = []
+      worker =
+        Thread.new do
+          loop do
+            socket = server.accept
+            begin
+              request = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
+              request.parse(socket)
+              request.body
+              methods << request.request_method
+              socket.write("HTTP/1.1 #{status}\r\nContent-Length: 6\r\n\r\n#{methods.one? ? 'ab' : 'abcdef'}")
+              socket.setsockopt(Socket::Option.linger(true, 0)) if reset && methods.one?
+            ensure
+              socket.close
+            end
+          end
+        end
+      yield(BazaRb.new('127.0.0.1', port, 'fixture', ssl: false, timeout: 3, retries: 1, pause: 0), methods)
+    ensure
+      worker&.kill&.join
+    end
+  end
 
   def with_gzip(coding)
     WebMock.disable_net_connect!
