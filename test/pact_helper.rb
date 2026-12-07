@@ -178,12 +178,9 @@ module PactV2Minitest
   def execute
     server = Pact::V2::Consumer::MockServer.create_for_http!(pact: config.pact_handle, host: '127.0.0.1', port: 0)
     yield(server)
+    raise(RuntimeError, "Pact mismatch: #{server.mismatches}") unless server.matched?
+    server.write_pacts!(config.pact_dir)
   ensure
-    if server&.matched?
-      server.write_pacts!(config.pact_dir)
-    elsif server
-      raise(RuntimeError, "Pact mismatch: #{server.mismatches}")
-    end
     server&.cleanup
     config.reset_pact
   end
