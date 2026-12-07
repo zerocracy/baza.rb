@@ -439,7 +439,7 @@ class TestBazaRb < Minitest::Test
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
-      assert_equal(body, client(server.port).stdout(17).force_encoding('UTF-8'))
+      assert_equal(body, client(server.port).stdout(17))
     end
   end
 
