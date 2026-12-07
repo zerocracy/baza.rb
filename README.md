@@ -13,6 +13,26 @@
 
 It's a client for [Zerocracy API](https://www.zerocracy.com), in Ruby.
 
+## Read the latest job result
+
+Add `gem 'baza.rb'` to your Gemfile and run `bundle install`.
+Save the following as `job.rb`, set `ZEROCRACY_TOKEN` in your environment
+and pass the job name without its `.fb` extension, for example
+`bundle exec ruby job.rb atlas`.
+
+```ruby
+require 'baza-rb'
+
+baza = BazaRb.new('api.zerocracy.com', 443, ENV.fetch('ZEROCRACY_TOKEN'))
+id = baza.recent(ARGV.fetch(0))
+if baza.finished?(id)
+  puts "Job ##{id} exited with status #{baza.exit_code(id)}"
+  puts baza.stdout(id)
+else
+  puts "Job ##{id} is still running"
+end
+```
+
 ## How to contribute
 
 Read
