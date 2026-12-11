@@ -278,7 +278,7 @@ GEM
       hashdiff (>= 0.4.0, < 2.0.0)
     webrick (1.9.2)
     yaml (0.4.0)
-    yard (0.9.46)
+    yard (0.9.47)
     zeitwerk (2.8.3)
 
 PLATFORMS
@@ -319,7 +319,7 @@ DEPENDENCIES
   wait_for (~> 0.1)
   webmock (~> 5.0)
   webrick (~> 1.9)
-  yard (= 0.9.46)
+  yard (= 0.9.47)
 
 BUNDLED WITH
    2.6.8
