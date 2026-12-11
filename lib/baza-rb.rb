@@ -797,7 +797,7 @@ class BazaRb
         slice = ''
         ret =
           attempt do
-            checked(
+            ranged(
               retry_on do
                 slice = ''
                 request = Typhoeus::Request.new(
@@ -817,9 +817,10 @@ class BazaRb
                 request.run
                 request.response
               end,
-              [200, 206, 204, 302]
+              first: chunk.zero?
             )
           end
+        break if ret.code == 416
         rheaders = ret.headers || {}
         gzipped = rheaders['Content-Encoding']&.casecmp?('gzip')
         msg = [
@@ -850,8 +851,7 @@ class BazaRb
         range, total = crange(rheaders)
         raise(RuntimeError, "Total size is not valid (#{total.inspect})") unless total.match?(/\A(?:\*|[0-9]+)\z/)
         _b, e = range.split('-', 2)
-        raise(RuntimeError, "Range is not valid (#{range.inspect})") if e.nil?
-        raise(RuntimeError, "Range is not valid (#{range.inspect})") unless e.match?(/\A[0-9]+\z/)
+        raise(RuntimeError, "Range is not valid (#{range.inspect})") unless /\A[0-9]+\z/.match?(e)
         break if e.to_i == total.to_i - 1
         break if total == '0'
         chunk += 1
@@ -859,6 +859,13 @@ class BazaRb
       end
       throw(:"Downloaded #{File.size(file)} bytes in #{chunk + 1} chunks from #{uri}")
     end
+  end
+
+  def ranged(response, first:)
+    allowed = [200, 206, 204, 302]
+    range = response.headers&.[]('Content-Range')
+    allowed << 416 if first && %r{\Abytes \*/0+\z}i.match?(range.to_s)
+    checked(response, allowed)
   end
 
   def crange(headers)
