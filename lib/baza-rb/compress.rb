@@ -25,6 +25,7 @@ class BazaRb
     # @return [String] The decompressed data
     # @raise [BadCompression] If the data is not valid gzip
     def unzip(data)
+      raise(BadCompression, "Failed to unzip #{data.class} (expected String)") unless data.is_a?(String)
       unzipped = StringIO.new
       Zlib::GzipReader.new(StringIO.new(data)).each(4096) do |chunk|
         unzipped.write(chunk)

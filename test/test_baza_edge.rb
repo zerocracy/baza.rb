@@ -1458,6 +1458,57 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(payload, 'owner=owner')
   end
 
+  def test_unzip_rejects_nil_and_non_string_data
+    baza = fake_baza
+    [nil, 123, :invalid, ['bytes']].each do |bad|
+      assert_includes(assert_raises(BazaRb::BadCompression) { baza.__send__(:unzip, bad) }.message, bad.class.to_s)
+    end
+  end
+
+  def test_unzip_rejects_corrupted_string
+    baza = fake_baza
+    out = StringIO.new
+    Zlib::GzipWriter.wrap(out) { |gz| gz.write('hello world') }
+    assert_equal('hello world', baza.__send__(:unzip, out.string))
+    assert_includes(
+      assert_raises(BazaRb::BadCompression) { baza.__send__(:unzip, 'not-gzip') }.message,
+      'Failed to unzip 8 bytes'
+    )
+  end
+
+  def test_unzip_still_enforces_limit_after_type_guard
+    baza = fake_baza
+    out = StringIO.new
+    Zlib::GzipWriter.wrap(out) { |gz| gz.write('a' * (BazaRb::Compress::LIMIT_UNCOMPRESSED + 1)) }
+    assert_includes(
+      assert_raises(BazaRb::BadCompression) { baza.__send__(:unzip, out.string) }.message,
+      'exceeds limit'
+    )
+  end
+
+  def test_unzip_handles_truncated_and_multichunk_gzip
+    baza = fake_baza
+    payload = '0123456789abcdef' * 512
+    out = StringIO.new
+    Zlib::GzipWriter.wrap(out) { |gz| gz.write(payload) }
+    assert_equal(payload, baza.__send__(:unzip, out.string))
+    assert_raises(BazaRb::BadCompression) { baza.__send__(:unzip, '') }
+    assert_raises(BazaRb::BadCompression) { baza.__send__(:unzip, out.string[0, 12]) }
+  end
+
+  def test_download_empty_gzip_raises
+    WebMock.disable_net_connect!
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'empty.bin')
+      stub_request(:get, 'https://example.org:443/durables/683')
+        .to_return(status: 200, body: '', headers: { 'Content-Encoding' => 'gzip' })
+      assert_includes(
+        assert_raises(BazaRb::BadCompression) { fake_baza.durable_load(683, file) }.message,
+        'Failed to unzip 0 bytes'
+      )
+    end
+  end
+
   private
 
   def with_gzip(coding)
