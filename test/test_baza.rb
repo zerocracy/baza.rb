@@ -272,7 +272,7 @@ class TestBazaRb < Minitest::Test
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
-      assert(client(server.port).verified(513))
+      assert_equal('done', client(server.port).verified(513))
     end
   end
 
