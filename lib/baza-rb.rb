@@ -780,6 +780,15 @@ class BazaRb
     end
   end
 
+  # Use only the first partial response's strong validator for continuation requests.
+  def validator(code, rheaders, chunk, pinned)
+    return unless code == 206
+    tag = rheaders['ETag']
+    raise(RuntimeError, 'The ETag changed during the ranged download') if pinned && tag && tag != pinned
+    return pinned unless chunk.zero?
+    tag if tag.is_a?(String) && tag.b.match?(/\A"[\x21\x23-\x7e\x80-\xff]*"\z/n)
+  end
+
   # Download file via GET, using range requests for large files.
   #
   # @param [Iri] uri The URI to download from
@@ -790,6 +799,7 @@ class BazaRb
     FileUtils.rm_f(file)
     FileUtils.touch(file)
     chunk = 0
+    etag = nil
     blanks = [204, 302]
     modes = { 200 => 'wb', 206 => 'ab' }
     elapsed(@loog, level: Logger::INFO) do
@@ -806,8 +816,9 @@ class BazaRb
                   headers: headers.merge(
                     'Accept' => '*/*',
                     'Accept-Encoding' => 'gzip',
-                    'Range' => "bytes=#{File.size(file)}-"
-                  ),
+                    'Range' => "bytes=#{File.size(file)}-",
+                    'If-Range' => etag
+                  ).compact,
                   connecttimeout: @timeout,
                   timeout: @timeout
                 )
@@ -833,6 +844,7 @@ class BazaRb
           sleep(2)
           next
         end
+        etag = validator(ret.code, rheaders, chunk, etag)
         if gzipped
           begin
             slice = unzip(slice)
