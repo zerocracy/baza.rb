@@ -24,6 +24,16 @@ require_relative '../lib/baza-rb/fake'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestBazaRbEdge < Minitest::Test
+  def test_returns_job_output_and_verdict_verbatim
+    WebMock.disable_net_connect!
+    body = "hello, друг!\r\nsecond line\n\n"
+    stub_request(:get, 'https://example.org/stdout/17.txt').to_return(body:)
+    stub_request(:get, 'https://example.org/jobs/17/verified.txt').to_return({ body: }, { body: 'done' })
+    assert_equal(body.b, fake_baza.stdout(17).b)
+    assert_equal(body.b, fake_baza.verified(17).b)
+    assert_equal('done', fake_baza.verified(17))
+  end
+
   def test_recent_rejects_malformed_job_id
     WebMock.disable_net_connect!
     ['', 'error', '<html>error</html>', '12junk', '0', '-1', '1.5', '1_2', '0x10', "12\n"].each do |body|
