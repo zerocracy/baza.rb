@@ -394,7 +394,7 @@ class TestBazaRb < Minitest::Test
       )
       .will_respond_with(
         status: 200,
-        body: match_regex(/^.+$/, 'yes'),
+        body: 'yes',
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
@@ -725,7 +725,7 @@ class TestBazaRb < Minitest::Test
       )
       .will_respond_with(
         status: 200,
-        body: match_regex(/^[1-9][0-9]*$/, '32'),
+        body: match_exactly('32'),
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
