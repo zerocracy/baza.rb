@@ -243,8 +243,7 @@ class BazaRb
     raise(RuntimeError, 'The "pname" of the product may not be empty') if pname.empty?
     raise(RuntimeError, "The name #{pname.inspect} is not valid") unless pname.match?(/\A[a-z0-9-]+\z/)
     raise(RuntimeError, "The name #{pname.inspect} is too long") if pname.length > 32
-    raise(RuntimeError, 'The "owner" of the lock is nil') if owner.nil?
-    raise(RuntimeError, 'The "owner" of the lock may not be empty') if owner.empty?
+    checkowner(owner)
     elapsed(@loog, level: Logger::INFO) do
       throw(:"Product name #{pname.inspect} locked at #{@host}") if post(
         home.append('lock').append(pname),
@@ -264,8 +263,7 @@ class BazaRb
     raise(RuntimeError, 'The "pname" of the job may not be empty') if pname.empty?
     raise(RuntimeError, "The name #{pname.inspect} is not valid") unless pname.match?(/\A[a-z0-9-]+\z/)
     raise(RuntimeError, "The name #{pname.inspect} is too long") if pname.length > 32
-    raise(RuntimeError, 'The "owner" of the lock is nil') if owner.nil?
-    raise(RuntimeError, 'The "owner" of the lock may not be empty') if owner.empty?
+    checkowner(owner)
     elapsed(@loog, level: Logger::INFO) do
       post(home.append('unlock').append(pname), { 'owner' => owner })
       throw(:"Job name #{pname.inspect} unlocked at #{@host}")
@@ -396,8 +394,7 @@ class BazaRb
     raise(RuntimeError, 'The ID of the durable is nil') if id.nil?
     raise(RuntimeError, 'The ID of the durable must be an Integer') unless id.is_a?(Integer)
     raise(RuntimeError, 'The ID of the durable must be a positive integer') unless id.positive?
-    raise(RuntimeError, 'The "owner" of the lock is nil') if owner.nil?
-    raise(RuntimeError, 'The "owner" of the lock may not be empty') if owner.empty?
+    checkowner(owner)
     elapsed(@loog, level: Logger::INFO) do
       post(home.append('durables').append(id).append('lock'), { 'owner' => owner })
       throw(:"Durable ##{id} locked at #{@host}")
@@ -413,8 +410,7 @@ class BazaRb
     raise(RuntimeError, 'The ID of the durable is nil') if id.nil?
     raise(RuntimeError, 'The ID of the durable must be an Integer') unless id.is_a?(Integer)
     raise(RuntimeError, 'The ID of the durable must be a positive integer') unless id.positive?
-    raise(RuntimeError, 'The "owner" of the lock is nil') if owner.nil?
-    raise(RuntimeError, 'The "owner" of the lock may not be empty') if owner.empty?
+    checkowner(owner)
     elapsed(@loog, level: Logger::INFO) do
       post(home.append('durables').append(id).append('unlock'), { 'owner' => owner })
       throw(:"Durable ##{id} unlocked at #{@host}")
@@ -951,6 +947,16 @@ class BazaRb
       end
       throw(:"Uploaded #{sent} bytes to #{uri}#{" in #{chunk + 1} chunks" if chunk.positive?}")
     end
+  end
+
+  # Validate a lock owner string.
+  #
+  # @param [String] owner The owner to validate
+  # @raise [RuntimeError] If nil, empty, or containing line breaks
+  def checkowner(owner)
+    raise(RuntimeError, 'The "owner" of the lock is nil') if owner.nil?
+    raise(RuntimeError, 'The "owner" of the lock may not be empty') if owner.empty?
+    raise(RuntimeError, "The owner #{owner.inspect} is not valid") unless owner.match?(/\A.+\z/)
   end
 
   # Format a positive payment amount without rounding it up.
