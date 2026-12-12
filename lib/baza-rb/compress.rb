@@ -25,13 +25,15 @@ class BazaRb
     # @return [String] The decompressed data
     # @raise [BadCompression] If the data is not valid gzip
     def unzip(data)
-      unzipped = StringIO.new
-      Zlib::GzipReader.new(StringIO.new(data)).each(4096) do |chunk|
-        unzipped.write(chunk)
-        next unless unzipped.length > LIMIT_UNCOMPRESSED
-        raise(BadCompression, "Uncompressed size #{unzipped.length} exceeds limit #{LIMIT_UNCOMPRESSED}")
+      unzipped = ''.b
+      Zlib::GzipReader.wrap(StringIO.new(data)) do |reader|
+        while (chunk = reader.read(4096))
+          unzipped << chunk
+          next unless unzipped.bytesize > LIMIT_UNCOMPRESSED
+          raise(BadCompression, "Uncompressed size #{unzipped.bytesize} exceeds limit #{LIMIT_UNCOMPRESSED}")
+        end
       end
-      unzipped.string
+      unzipped
     rescue Zlib::GzipFile::Error => e
       raise(BadCompression, "Failed to unzip #{data.bytesize} bytes: #{e.message}")
     end
