@@ -637,11 +637,12 @@ class TestBazaRb < Minitest::Test
   end
 
   def test_enters_when_cached
+    cached = 'before'
     interaction
       .given('user is authenticated')
       .given('product exists', { 'pname' => 'foo' })
       .given('job exists', { 'id' => 188, 'pname' => 'foo' })
-      .given('valve exists', { 'badge' => 'bar', 'job' => 188, 'pname' => 'foo', 'result' => 'before' })
+      .given('valve exists', { 'badge' => 'bar', 'job' => 188, 'pname' => 'foo', 'result' => cached })
       .upon_receiving('an enter request with cached result')
       .with_request(
         method: 'GET',
@@ -650,12 +651,12 @@ class TestBazaRb < Minitest::Test
       )
       .will_respond_with(
         status: 200,
-        body: match_regex(/^.+$/, 'before'),
+        body: cached,
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
       baza = client(server.port)
-      assert_equal('before', baza.enter('foo', 'bar', 'no reason', 188) { 'after' })
+      assert_equal(cached, baza.enter('foo', 'bar', 'no reason', 188) { 'after' })
     end
   end
 
