@@ -605,35 +605,11 @@ class TestBazaRb < Minitest::Test
   end
 
   def test_saves_durable
-    body = "\x00\x00 hi, dude! \x00\xFF\xFE\x12".b
-    interaction
-      .given('user is authenticated')
-      .given('product exists', { 'pname' => 'pact3' })
-      .given('durable exists', { 'id' => 426, 'file' => 'bar.txt', 'pname' => 'pact3' })
-      .given('durable is locked', { 'id' => 426, 'owner' => 'previous-owner' })
-      .upon_receiving('a durable save request')
-      .with_request(
-        method: 'PUT',
-        body:,
-        path: match_regex(%r{^/durables/[1-9][0-9]*$}, '/durables/426'),
-        headers: {
-          'Content-Length' => match_regex(/^[0-9]+$/, body.bytesize.to_s),
-          'Content-Type' => 'application/octet-stream'
-        }
-      )
-      .will_respond_with(
-        status: 200,
-        body: match_regex(/^.+$/, 'thanks!'),
-        headers: { 'Content-Type' => 'text/plain' }
-      )
-    execute do |server|
-      baza = client(server.port)
-      Dir.mktmpdir do |dir|
-        file = File.join(dir, 'tmp.txt')
-        File.binwrite(file, body)
-        baza.durable_save(426, file)
-      end
-    end
+    durable_save('a durable save request', "\x00\x00 hi, dude! \x00\xFF\xFE\x12".b, "ordinary text\n".b)
+  end
+
+  def test_saves_empty_durable
+    durable_save('a durable save request for empty content', ''.b, ''.b)
   end
 
   def test_enters_when_cached
@@ -754,6 +730,38 @@ class TestBazaRb < Minitest::Test
   end
 
   private
+
+  def durable_save(description, body, contents)
+    interaction
+      .given('user is authenticated')
+      .given('product exists', { 'pname' => 'pact3' })
+      .given('durable exists', { 'id' => 426, 'file' => 'bar.txt', 'pname' => 'pact3' })
+      .given('durable is locked', { 'id' => 426, 'owner' => 'previous-owner' })
+      .upon_receiving(description)
+      .with_request(
+        method: 'PUT',
+        body:,
+        opaque: true,
+        path: match_regex(%r{^/durables/[1-9][0-9]*$}, '/durables/426'),
+        headers: {
+          'Content-Length' => body.empty? ? '0' : match_regex(/^[0-9]+$/, body.bytesize.to_s),
+          'Content-Type' => 'application/octet-stream'
+        }
+      )
+      .will_respond_with(
+        status: 200,
+        body: match_regex(/^.+$/, 'thanks!'),
+        headers: { 'Content-Type' => 'text/plain' }
+      )
+    execute do |server|
+      baza = client(server.port)
+      Dir.mktmpdir do |dir|
+        file = File.join(dir, 'tmp.txt')
+        File.binwrite(file, contents)
+        baza.durable_save(426, file)
+      end
+    end
+  end
 
   def client(port, pause: 1)
     BazaRb.new('127.0.0.1', port, '000', ssl: false, loog: Loog::NULL, compress: false, pause:)
