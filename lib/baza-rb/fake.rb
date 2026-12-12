@@ -41,6 +41,7 @@ class BazaRb::Fake
     raise(RuntimeError, 'The "data" of the job is nil') if data.nil?
     raise(RuntimeError, 'The data must be non-empty') if data.empty?
     raise(RuntimeError, 'The meta must be an array') unless meta.is_a?(Array)
+    raise(ArgumentError, 'Empty metadata cannot be represented in X-Zerocracy-Meta') if meta.include?('')
     42
   end
 

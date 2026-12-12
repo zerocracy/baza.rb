@@ -120,6 +120,7 @@ class BazaRb
     raise(RuntimeError, 'The "data" of the job may not be empty') if data.empty?
     raise(RuntimeError, 'The "meta" of the job is nil') if meta.nil?
     raise(RuntimeError, 'The "meta" of the job must be an Array') unless meta.is_a?(Array)
+    raise(ArgumentError, 'Empty metadata cannot be represented in X-Zerocracy-Meta') if meta.include?('')
     raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.is_a?(Integer)
     raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.positive?
     elapsed(@loog, level: Logger::INFO) do
