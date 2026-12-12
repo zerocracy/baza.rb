@@ -1296,6 +1296,28 @@ class TestBazaRbEdge < Minitest::Test
     end
   end
 
+  def test_reports_resumed_upload_totals
+    log = Loog::Buffer.new
+    baza = BazaRb.new('example.org', 443, '000', loog: log, compress: false, retries: 1, pause: 0)
+    received = []
+    stub_request(:put, 'https://example.org/durables/17').to_return do |request|
+      received << request.headers['X-Zerocracy-Chunk']
+      if received == %w[0 1 2]
+        { status: 400, headers: { 'X-Zerocracy-Flash' => 'Expecting chunk #1' } }
+      else
+        { status: 200 }
+      end
+    end
+    Tempfile.create do |file|
+      File.binwrite(file.path, 'abcdef')
+      baza.durable_save(17, file.path, chunk_size: 2)
+    end
+    assert_equal(%w[0 1 2 1 2 3], received)
+    assert_includes(
+      log.to_s, 'Uploaded 6 bytes to https://example.org/durables/17 (5 successful PUTs, 8 payload bytes)'
+    )
+  end
+
   # Covers the out-of-range chunk rewind rejection in BazaRb#upload:
   # when the server responds with a chunk number at or past EOF, the upload
   # must fail with BazaRb::ServerFailure instead of seeking past EOF, sending
