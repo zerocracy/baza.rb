@@ -24,6 +24,39 @@ require_relative '../lib/baza-rb/fake'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestBazaRbEdge < Minitest::Test
+  def test_verified_returns_unicode_text
+    stub_request(:get, 'https://example.org/jobs/17/verified.txt')
+      .to_return(body: 'Revisión pendiente'.b, headers: { 'Content-Type' => 'text/plain' })
+    assert_equal('Revisión pendiente', fake_baza.verified(17))
+  end
+
+  def test_stdout_decodes_the_charset_in_the_response
+    stub_request(:get, 'https://example.org/stdout/17.txt')
+      .to_return(body: "caf\xE9".b, headers: { 'Content-Type' => 'text/plain; charset="ISO-8859-1"' })
+    assert_equal('café', fake_baza.stdout(17))
+  end
+
+  def test_stdout_preserves_undecodable_bytes
+    bytes = "log:\xff\n".b
+    stub_request(:get, 'https://example.org/stdout/17.txt')
+      .to_return(body: bytes, headers: { 'Content-Type' => 'text/plain; charset=UTF-8' })
+    assert_equal(bytes.b, fake_baza.stdout(17))
+  end
+
+  def test_stdout_preserves_an_unknown_charset
+    bytes = 'résumé'.b
+    stub_request(:get, 'https://example.org/stdout/17.txt')
+      .to_return(body: bytes, headers: { 'Content-Type' => 'text/plain; charset=unknown' })
+    assert_equal(bytes.b, fake_baza.stdout(17))
+  end
+
+  def test_stdout_preserves_a_binary_response
+    bytes = 'résumé'.b
+    stub_request(:get, 'https://example.org/stdout/17.txt')
+      .to_return(body: bytes, headers: { 'Content-Type' => 'application/octet-stream' })
+    assert_equal(bytes.b, fake_baza.stdout(17))
+  end
+
   def test_recent_rejects_malformed_job_id
     WebMock.disable_net_connect!
     ['', 'error', '<html>error</html>', '12junk', '0', '-1', '1.5', '1_2', '0x10', "12\n"].each do |body|

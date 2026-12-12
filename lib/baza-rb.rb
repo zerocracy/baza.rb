@@ -179,7 +179,7 @@ class BazaRb
   # Read and return the stdout of the job.
   #
   # @param [Integer] id The ID of the job on the server
-  # @return [String] The stdout, as a text
+  # @return [String] Job output as UTF-8 text, or the original bytes for binary or undecodable output
   # @raise [ServerFailure] If the job doesn't exist or retrieval fails
   def stdout(id)
     raise(RuntimeError, 'The ID of the job is nil') if id.nil?
@@ -187,7 +187,7 @@ class BazaRb
     raise(RuntimeError, 'The ID of the job must be a positive integer') unless id.positive?
     stdout = ''
     elapsed(@loog, level: Logger::INFO) do
-      stdout = get(home.append('stdout').append("#{id}.txt")).body
+      stdout = output(get(home.append('stdout').append("#{id}.txt")))
       throw(:"The stdout of the job ##{id} has #{stdout.split("\n").count} lines")
     end
     stdout
@@ -218,7 +218,7 @@ class BazaRb
   # Read and return the verification verdict of the job.
   #
   # @param [Integer] id The ID of the job on the server
-  # @return [String] The verdict
+  # @return [String] Verification verdict as UTF-8 text, or the original bytes if undecodable
   # @raise [ServerFailure] If the job doesn't exist or retrieval fails
   def verified(id)
     raise(RuntimeError, 'The ID of the job is nil') if id.nil?
@@ -226,7 +226,7 @@ class BazaRb
     raise(RuntimeError, 'The ID of the job must be a positive integer') unless id.positive?
     verdict = ''
     elapsed(@loog, level: Logger::INFO) do
-      verdict = get(home.append('jobs').append(id).append('verified.txt')).body
+      verdict = output(get(home.append('jobs').append(id).append('verified.txt')))
       throw(:"The verdict of the job ##{id} is #{verdict.inspect}")
     end
     verdict
@@ -580,6 +580,17 @@ class BazaRb
   end
 
   private
+
+  # Decode a job's textual output while retaining bytes when it cannot be decoded.
+  def output(response)
+    mime = response.headers['Content-Type'].to_s
+    return response.body.b if mime.match?(%r{\Aapplication/octet-stream(?:\s*;|\z)}i)
+    body = response.body.dup.force_encoding(mime[/;\s*charset\s*=\s*"?([^;"\s]+)/i, 1] || Encoding::UTF_8)
+    return response.body.b unless body.valid_encoding?
+    body.encode!(Encoding::UTF_8)
+  rescue ArgumentError, EncodingError
+    response.body.b
+  end
 
   # Calculate exponential backoff in seconds for a given attempt number.
   #
