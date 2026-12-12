@@ -113,7 +113,7 @@ class TestBazaRb < Minitest::Test
           '_csrf' => csrf,
           'human' => match_regex(/^[a-z0-9-]+$/, 'jeff'),
           'amount' => match_regex(/^[0-9]+\.[0-9]+$/, '42.500000'),
-          'summary' => match_regex(/^.+$/, 'for fun')
+          'summary' => match_regex(/^.+$/, 'R&D + QA')
         }
       )
       .will_respond_with(
@@ -121,7 +121,7 @@ class TestBazaRb < Minitest::Test
         headers: { 'X-Zerocracy-ReceiptId' => match_regex(/^[1-9][0-9]*$/, '42') }
       )
     execute do |server|
-      assert_equal(42, client(server.port).transfer('jeff', 42.50, 'for fun'))
+      assert_equal(42, client(server.port).transfer('jeff', 41.50, 'Release R&D + QA'))
     end
   end
 

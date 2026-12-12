@@ -5,6 +5,7 @@
 
 require 'active_support/all'
 require 'pact/v2'
+require 'uri'
 require 'webmock'
 require_relative '../lib/baza-rb'
 
@@ -34,21 +35,14 @@ module Pact
           JSON.dump(obj)
         end
 
-        def matchers(matcher)
+        def matchers(fields)
           JSON.dump(
-            'body' => {
-              '$' => {
-                'combine' => 'AND',
-                'matchers' => [
-                  matcher.as_basic.each_with_object({}) do |(k, v), h|
-                    key = k.to_s
-                    next if key == 'value'
-                    h['match'] = v if key == 'pact:matcher:type'
-                    h[key] = v unless key == 'pact:matcher:type'
-                  end
-                ]
-              }
-            }
+            'body' => fields.to_h do |path, matcher|
+              basic = matcher.as_basic.dup
+              basic.delete('value')
+              basic['match'] = basic.delete('pact:matcher:type')
+              [path, { 'combine' => 'AND', 'matchers' => [basic] }]
+            end
           )
         end
 
@@ -57,15 +51,21 @@ module Pact
           val
         end
 
-        def urlencode(hash)
-          InteractionContents.basic(hash).map do |key, val|
-            "#{key}=#{extract(val)}"
-          end.join('&')
+        def form(part, type, body)
+          PactFfi.with_body(
+            @pact_interaction, part, type,
+            URI.encode_www_form(InteractionContents.basic(body).transform_values { |val| extract(val) })
+          )
+          fields =
+            body.filter_map do |key, value|
+              ["$.#{key}", value] if value.is_a?(Pact::V2::Matchers::Base)
+            end
+          PactFfi.with_matching_rules(@pact_interaction, part, matchers(fields)) unless fields.empty?
         end
 
         def write(part, headers, body, type)
           if type.include?('x-www-form-urlencoded')
-            PactFfi.with_body(@pact_interaction, part, type, urlencode(body))
+            form(part, type, body)
           elsif body.is_a?(String) && body.encoding == Encoding::ASCII_8BIT
             bin = headers['Content-Type'] || headers['content-type'] || 'application/octet-stream'
             ptr = FFI::MemoryPointer.new(:char, body.bytesize)
@@ -136,7 +136,7 @@ module Pact
             PactFfi.with_body(@pact_interaction, part, type || 'text/plain', body)
           elsif body.is_a?(Pact::V2::Matchers::Base) && type && !type.include?('json')
             PactFfi.with_body(@pact_interaction, part, type, body.as_basic['value'].to_s)
-            PactFfi.with_matching_rules(@pact_interaction, part, matchers(body))
+            PactFfi.with_matching_rules(@pact_interaction, part, matchers('$' => body))
           elsif body.is_a?(Pact::V2::Matchers::Base)
             PactFfi.with_body(@pact_interaction, part, 'application/json', format_value(body))
           else
