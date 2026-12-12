@@ -821,7 +821,7 @@ class BazaRb
             )
           end
         rheaders = ret.headers || {}
-        gzipped = rheaders['Content-Encoding']&.casecmp?('gzip')
+        gzipped = /\A(?:x-)?gzip\z/i.match?(rheaders['Content-Encoding'])
         msg = [
           "GET #{uri.to_uri.path} #{ret.code}",
           "#{slice.bytesize} bytes",
