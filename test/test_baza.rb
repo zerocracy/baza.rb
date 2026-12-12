@@ -19,7 +19,12 @@ require_relative '../lib/baza-rb'
 class TestBazaRb < Minitest::Test
   include PactV2Minitest
 
+  class << self
+    attr_accessor :pact_requested
+  end
+
   Minitest.after_run do
+    next unless pact_requested
     WebMock.allow_net_connect!
     pact = File.join(__dir__, '..', 'BazaRb-Zerocracy.json')
     raise RuntimeError, "Pact file #{pact} not found" unless File.exist?(pact)
@@ -50,6 +55,11 @@ class TestBazaRb < Minitest::Test
     end
     json['metadata']['client'] = { 'name' => 'BazaRb', 'version' => BazaRb::VERSION, 'date' => Time.now.utc.iso8601 }
     File.write(pact, JSON.pretty_generate(json))
+  end
+
+  def interaction(...)
+    self.class.pact_requested = true
+    super
   end
 
   def setup
