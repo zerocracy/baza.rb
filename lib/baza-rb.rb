@@ -790,6 +790,7 @@ class BazaRb
     FileUtils.rm_f(file)
     FileUtils.touch(file)
     chunk = 0
+    empties = 0
     blanks = [204, 302]
     modes = { 200 => 'wb', 206 => 'ab' }
     elapsed(@loog, level: Logger::INFO) do
@@ -854,11 +855,30 @@ class BazaRb
         raise(RuntimeError, "Range is not valid (#{range.inspect})") unless e.match?(/\A[0-9]+\z/)
         break if e.to_i == total.to_i - 1
         break if total == '0'
+        empties = nextchunk(empties, slice, rheaders, uri)
         chunk += 1
-        sleep(1) if rheaders['Content-Length'].to_i.zero?
       end
       throw(:"Downloaded #{File.size(file)} bytes in #{chunk + 1} chunks from #{uri}")
     end
+  end
+
+  # Track consecutive empty 206 responses and abort once retries are exhausted.
+  #
+  # @param [Integer] empties Number of consecutive empty 206 responses so far
+  # @param [String] slice Body bytes received for the current 206 chunk
+  # @param [Hash] rheaders Response headers hash
+  # @param [Iri] uri Request URI for error reporting
+  # @return [Integer] Updated empty-response counter
+  # @raise [ServerFailure] If empty 206 responses exceed configured retries
+  def nextchunk(empties, slice, rheaders, uri)
+    if slice.empty?
+      count = empties + 1
+      raise(ServerFailure, "Too many empty 206 responses from #{uri}") if count > @retries
+      sleep(1) unless @pause.zero?
+      return count
+    end
+    sleep(1) if rheaders['Content-Length'].to_i.zero?
+    0
   end
 
   def crange(headers)
