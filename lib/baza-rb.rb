@@ -655,33 +655,28 @@ class BazaRb
     with_retries(max_tries: @retries + 1, rescue: TimedOut, &)
   end
 
-  # Retry the HTTP request on rate-limiting (429) and server errors (>= 499).
+  # Send one request and retry transient HTTP or transport failures.
   #
-  # Retries on any HTTP status 429 or >= 499. The 499 code ("Client Closed
-  # Request") is emitted by upstream proxies such as nginx when they abort
-  # an in-flight request, typically because of a load-balancer or upstream
-  # timeout. From the client's point of view this is a transient server-side
-  # failure and should be retried just like 5xx responses.
-  #
-  # @yield The block to execute with retries
-  # @return [Object] The result of the block execution
-  def retry_on(&)
-    attempt = 0
-    loop do
-      ret = yield
-      if (ret.code == 429 || ret.code >= 499) && attempt < @retries
-        attempt += 1
-        seconds = backoff(attempt)
+  # @param [Array<Integer>] allowed HTTP codes the caller accepts
+  # @yield The request to send again
+  # @return [Typhoeus::Response] The checked response
+  def retry_on(allowed = [200], &)
+    tries = 0
+    attempt do
+      loop do
+        ret = yield
+        tries += 1
+        break ret if tries > @retries
+        return checked(ret, allowed) unless ret.code == 429 || ret.code >= 499
+        seconds = backoff(tries)
         if ret.code == 429
-          @loog.info("Server seems to be busy, will sleep for #{seconds} (attempt no.#{attempt})...")
+          @loog.info("Server seems to be busy, will sleep for #{seconds} (attempt no.#{tries})...")
         else
-          @loog.info("Server seems to be in trouble (#{ret.code}), sleep #{seconds}s (attempt no.#{attempt})...")
+          @loog.info("Server seems to be in trouble (#{ret.code}), sleep #{seconds}s (attempt no.#{tries})...")
         end
         sleep(seconds) unless @pause.zero?
-        next
       end
-      return ret
-    end
+    end.then { |last| checked(last, allowed) }
   end
 
   # Check the HTTP response and return it.
@@ -751,13 +746,8 @@ class BazaRb
   # @return [Typhoeus::Response] The HTTP response
   # @raise [ServerFailure] If the response code is not in the allowed list
   def get(uri, allowed = [200])
-    attempt do
-      checked(
-        retry_on do
-          Typhoeus::Request.get(uri.to_s, headers:, connecttimeout: @timeout, timeout: @timeout)
-        end,
-        allowed
-      )
+    retry_on(allowed) do
+      Typhoeus::Request.get(uri.to_s, headers:, connecttimeout: @timeout, timeout: @timeout)
     end
   end
 
@@ -770,13 +760,8 @@ class BazaRb
   # @raise [ServerFailure] If the response code is not in the allowed list
   def post(uri, params, allowed = [302])
     body = params.merge('_csrf' => csrf).sort.to_h
-    attempt do
-      checked(
-        retry_on do
-          Typhoeus::Request.post(uri.to_s, body:, headers:, connecttimeout: @timeout, timeout: @timeout)
-        end,
-        allowed
-      )
+    retry_on(allowed) do
+      Typhoeus::Request.post(uri.to_s, body:, headers:, connecttimeout: @timeout, timeout: @timeout)
     end
   end
 
@@ -796,29 +781,24 @@ class BazaRb
       loop do
         slice = ''
         ret =
-          attempt do
-            checked(
-              retry_on do
-                slice = ''
-                request = Typhoeus::Request.new(
-                  uri.to_s,
-                  method: :get,
-                  headers: headers.merge(
-                    'Accept' => '*/*',
-                    'Accept-Encoding' => 'gzip',
-                    'Range' => "bytes=#{File.size(file)}-"
-                  ),
-                  connecttimeout: @timeout,
-                  timeout: @timeout
-                )
-                request.on_body do |data|
-                  slice += data
-                end
-                request.run
-                request.response
-              end,
-              [200, 206, 204, 302]
+          retry_on([200, 206, 204, 302]) do
+            slice = ''
+            request = Typhoeus::Request.new(
+              uri.to_s,
+              method: :get,
+              headers: headers.merge(
+                'Accept' => '*/*',
+                'Accept-Encoding' => 'gzip',
+                'Range' => "bytes=#{File.size(file)}-"
+              ),
+              connecttimeout: @timeout,
+              timeout: @timeout
             )
+            request.on_body do |data|
+              slice += data
+            end
+            request.run
+            request.response
           end
         rheaders = ret.headers || {}
         gzipped = rheaders['Content-Encoding']&.casecmp?('gzip')
@@ -912,14 +892,7 @@ class BazaRb
         params[:headers]['Content-Length'] = slice.bytesize.to_s
         params = zipped(params) if @compress
         begin
-          ret =
-            attempt do
-              checked(
-                retry_on do
-                  Typhoeus::Request.put(uri.to_s, params)
-                end
-              )
-            end
+          ret = retry_on { Typhoeus::Request.put(uri.to_s, params) }
         rescue BazaRb::ServerFailure => e
           match = e.message.match(/Expecting chunk #(\d+)/)
           raise if match.nil?
