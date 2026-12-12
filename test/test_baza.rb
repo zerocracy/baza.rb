@@ -73,6 +73,13 @@ class TestBazaRb < Minitest::Test
     execute do |server|
       assert_equal('jeff', client(server.port).whoami)
     end
+    pact = JSON.parse(File.read(File.join(config.pact_dir, 'BazaRb-Zerocracy.json')))
+    pattern = pact.fetch('interactions').find do |entry|
+      entry.dig('request', 'path') == '/whoami'
+    end.dig('response', 'matchingRules', 'header', 'Content-Type', 'matchers', 0, 'regex')
+    refute_nil(pattern, 'the provider Pact must accept equivalent text/plain media types')
+    assert_match(Regexp.new(pattern), 'TEXT/PLAIN; charset=UTF-8')
+    refute_match(Regexp.new(pattern), 'text/plainish')
   end
 
   def test_reads_balance
