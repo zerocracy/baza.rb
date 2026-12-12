@@ -414,12 +414,19 @@ class TestBazaRb < Minitest::Test
       )
       .will_respond_with(
         status: 200,
-        body: match_regex(/^[0-9]+$/, '0'),
+        body: match_regex(/\A-?[0-9]+\z/, '0'),
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
       assert_predicate(client(server.port).exit_code(94), :zero?)
     end
+    json = JSON.parse(File.read(File.join(PROJECT_ROOT, 'BazaRb-Zerocracy.json')))
+    pattern = Regexp.new(
+      json.fetch('interactions').find { |i| i.dig('request', 'path') == '/exit/94.txt' }
+        .dig('response', 'matchingRules', 'body', '$', 'matchers', 0, 'regex')
+    )
+    assert_match(pattern, '-1')
+    refute_match(pattern, "0\n")
   end
 
   def test_reads_stdout
