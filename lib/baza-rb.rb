@@ -366,8 +366,9 @@ class BazaRb
     raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.is_a?(Integer)
     raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.positive?
     elapsed(@loog, level: Logger::INFO) do
-      upload(home.append('durables').append(id), file, chunk_size:)
-      throw(:"Durable ##{id} saved #{File.size(file)} bytes to #{@host}")
+      upload(home.append('durables').append(id), file, chunk_size:).then do |size|
+        throw(:"Durable ##{id} saved #{size} bytes to #{@host}")
+      end
     end
   end
 
@@ -885,6 +886,7 @@ class BazaRb
   # @param [String] file The local file path to upload from
   # @param [Hash] extra Hash of extra HTTP headers to include
   # @param [Integer] chunk_size Maximum size of each chunk in bytes
+  # @return [Integer] Size of the source at the start of the upload
   # @raise [ServerFailure] If the upload fails
   def upload(uri, file, extra = {}, chunk_size: DEFAULT_CHUNK_SIZE)
     params = {
@@ -951,6 +953,7 @@ class BazaRb
       end
       throw(:"Uploaded #{sent} bytes to #{uri}#{" in #{chunk + 1} chunks" if chunk.positive?}")
     end
+    total
   end
 
   # Format a positive payment amount without rounding it up.

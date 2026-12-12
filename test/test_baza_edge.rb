@@ -191,6 +191,21 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_durable_save_with_moved_source
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'queued.txt')
+      File.binwrite(file, 'sample')
+      stub_request(:put, 'https://example.org/durables/42').with(body: 'sample').to_return do
+        File.rename(file, File.join(dir, 'sent.txt'))
+        { status: 200 }
+      end
+      log = Loog::Buffer.new
+      BazaRb.new('example.org', 443, '000', loog: log, compress: false).durable_save(42, file)
+      assert_requested(:put, 'https://example.org/durables/42', times: 1)
+      assert_includes(log.to_s, 'Durable #42 saved 6 bytes')
+    end
+  end
+
   def test_durable_place_raises_when_pname_is_invalid
     assert_includes(
       assert_raises(RuntimeError) { fake_baza.durable_place('INVALID', '/tmp/x') }.message,
