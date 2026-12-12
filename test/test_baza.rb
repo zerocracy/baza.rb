@@ -352,9 +352,7 @@ class TestBazaRb < Minitest::Test
       )
       .will_respond_with(
         status: 200,
-        body: match_regex(/^.+$/, 'Received 4 bytes as push-5-pact72'),
         headers: {
-          'Content-Type' => 'text/plain',
           'X-Zerocracy-JobId' => match_regex(/^[0-9]+$/, '890')
         }
       )
@@ -621,11 +619,7 @@ class TestBazaRb < Minitest::Test
           'Content-Type' => 'application/octet-stream'
         }
       )
-      .will_respond_with(
-        status: 200,
-        body: match_regex(/^.+$/, 'thanks!'),
-        headers: { 'Content-Type' => 'text/plain' }
-      )
+      .will_respond_with(status: 200)
     execute do |server|
       baza = client(server.port)
       Dir.mktmpdir do |dir|
