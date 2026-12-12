@@ -34,6 +34,11 @@ module Pact
           JSON.dump(obj)
         end
 
+        def header(key, val)
+          return format_value(val) unless key.to_s.casecmp?('Content-Type') && val == 'text/plain'
+          format_value(Pact::V2::Matchers::V2::Regex.new(%r{\Atext/plain(?:[ \t]*;[^\r\n]*)?\z}i, val))
+        end
+
         def matchers(matcher)
           JSON.dump(
             'body' => {
@@ -128,7 +133,7 @@ module Pact
             PactFfi.response_status(@pact_interaction, status)
           end
           InteractionContents.basic(headers).each_pair do |key, val|
-            PactFfi.with_header_v2(@pact_interaction, part, key.to_s, 0, format_value(val))
+            PactFfi.with_header_v2(@pact_interaction, part, key.to_s, 0, header(key, val))
           end
           return self unless body
           type = headers['Content-Type'] || headers['content-type']
