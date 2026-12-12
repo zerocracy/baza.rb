@@ -83,12 +83,18 @@ class TestBazaRb < Minitest::Test
       .with_request(method: 'GET', path: '/account/balance')
       .will_respond_with(
         status: 200,
-        body: match_regex(/^[0-9]+\.[0-9]+$/, '42.33'),
+        body: match_regex(/\A[ \t-\r]*[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[ \t-\r]*\z/, '42.33'),
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
       assert_in_delta(42.33, client(server.port).balance)
     end
+    pact = JSON.parse(File.read(File.join(config.pact_dir, 'BazaRb-Zerocracy.json')))
+    balance = pact.fetch('interactions').find { |item| item['description'] == 'a balance request' }
+    refute_nil(balance, 'Generated Pact is missing the balance interaction')
+    pattern = Regexp.new(balance.dig('response', 'matchingRules', 'body', '$', 'matchers', 0, 'regex'))
+    %w[42 +2.5 1e2].each { |value| assert_match(pattern, value) }
+    refute_match(pattern, "error\n42.33")
   end
 
   def test_transfers_payment
