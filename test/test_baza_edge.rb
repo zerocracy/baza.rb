@@ -631,6 +631,22 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(error.message, 'most likely a connection failure')
   end
 
+  def test_push_job_id_comes_from_the_completed_upload
+    WebMock.disable_net_connect!
+    stub_request(:put, 'https://example.org/push/test')
+      .to_return({ status: 200 }, { status: 200 }, { status: 200, headers: { 'X-Zerocracy-JobId' => '890' } })
+    assert_equal(890, BazaRb.new('example.org', 443, '000', compress: false).push('test', 'abcd', [], chunk_size: 2))
+  end
+
+  def test_push_job_id_validation
+    WebMock.disable_net_connect!
+    stub_request(:put, 'https://example.org/push/test')
+      .to_return({ status: 200 }, { status: 200, headers: { 'X-Zerocracy-JobId' => '90x' } })
+    client = BazaRb.new('example.org', 443, '000', compress: false)
+    assert(client.push('test', 'abcd', []), 'Legacy responses should retain the upload completion result')
+    assert_raises(RuntimeError) { client.push('test', 'abcd', []) }
+  end
+
   def test_push_without_compression
     WebMock.disable_net_connect!
     stub_request(:put, 'https://example.org:443/push/test')

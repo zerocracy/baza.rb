@@ -111,6 +111,7 @@ class BazaRb
   # @param [Array<String>] meta List of metadata strings to attach to the job
   # @param [Integer] chunk_size Maximum size of one chunk
   # @raise [ServerFailure] If the push operation fails
+  # @return [Integer, Object] The job ID if supplied, or the completion result on older servers
   def push(pname, data, meta, chunk_size: DEFAULT_CHUNK_SIZE)
     raise(RuntimeError, 'The "name" of the job is nil') if pname.nil?
     raise(RuntimeError, 'The "name" of the job may not be empty') if pname.empty?
@@ -122,20 +123,21 @@ class BazaRb
     raise(RuntimeError, 'The "meta" of the job must be an Array') unless meta.is_a?(Array)
     raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.is_a?(Integer)
     raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.positive?
+    header = nil
     elapsed(@loog, level: Logger::INFO) do
       Tempfile.open do |file|
         File.binwrite(file.path, data)
-        upload(
+        header = upload(
           home.append('push').append(pname),
           file.path,
           headers.merge(
             'X-Zerocracy-Meta' => meta.map { |v| Base64.strict_encode64(v) }.join(' ')
           ),
           chunk_size:
-        )
+        ).headers&.[]('X-Zerocracy-JobId')
       end
       throw(:"Pushed #{data.bytesize} bytes to #{@host}")
-    end
+    end.then { |result| jobid(header, result) }
   end
 
   # Pull factbase from the server for a specific job.
@@ -896,6 +898,7 @@ class BazaRb
     chunk = 0
     sent = 0
     rewinds = 0
+    response = nil
     elapsed(@loog, level: Logger::INFO) do
       loop do
         slice =
@@ -935,6 +938,7 @@ class BazaRb
           sent = 0
           next
         end
+        response = ret
         uri = rehost(ret, uri)
         sent += params[:body].bytesize
         @loog.debug(
@@ -951,6 +955,16 @@ class BazaRb
       end
       throw(:"Uploaded #{sent} bytes to #{uri}#{" in #{chunk + 1} chunks" if chunk.positive?}")
     end
+    response
+  end
+
+  # Read the optional job identifier from a completed push.
+  def jobid(header, fallback)
+    return fallback if header.nil?
+    unless header.is_a?(String) && header.match?(/\A[1-9][0-9]*\z/)
+      raise(RuntimeError, "Invalid job ID header: #{header.inspect}")
+    end
+    Integer(header, 10)
   end
 
   # Format a positive payment amount without rounding it up.
