@@ -641,12 +641,12 @@ class TestBazaRb < Minitest::Test
       .given('user is authenticated')
       .given('product exists', { 'pname' => 'foo' })
       .given('job exists', { 'id' => 188, 'pname' => 'foo' })
-      .given('valve exists', { 'badge' => 'bar', 'job' => 188, 'pname' => 'foo', 'result' => 'before' })
+      .given('valve exists', { 'badge' => 'Build_7-beta', 'job' => 188, 'pname' => 'foo', 'result' => 'before' })
       .upon_receiving('an enter request with cached result')
       .with_request(
         method: 'GET',
         path: '/result',
-        query: { 'badge' => match_regex(/^[a-z0-9.]+$/, 'bar') }
+        query: { 'badge' => match_regex(/\A[a-zA-Z0-9_.-]+\z/, 'Build_7-beta') }
       )
       .will_respond_with(
         status: 200,
@@ -655,7 +655,7 @@ class TestBazaRb < Minitest::Test
       )
     execute do |server|
       baza = client(server.port)
-      assert_equal('before', baza.enter('foo', 'bar', 'no reason', 188) { 'after' })
+      assert_equal('before', baza.enter('foo', 'Build_7-beta', 'no reason', 188) { 'after' })
     end
   end
 
@@ -664,12 +664,12 @@ class TestBazaRb < Minitest::Test
     interaction
       .given('user is authenticated')
       .given('product exists', { 'pname' => 'pact9' })
-      .given('valve missing', { 'badge' => 'bar', 'pname' => 'pact9' })
+      .given('valve missing', { 'badge' => 'Build_7-beta', 'pname' => 'pact9' })
       .upon_receiving('an enter request without cached result')
       .with_request(
         method: 'GET',
         path: '/result',
-        query: { 'badge' => match_regex(/^[a-z0-9.]+$/, 'bar') }
+        query: { 'badge' => match_regex(/\A[a-zA-Z0-9_.-]+\z/, 'Build_7-beta') }
       )
       .will_respond_with(
         status: 204,
@@ -696,7 +696,7 @@ class TestBazaRb < Minitest::Test
         headers: { 'Content-Type' => 'application/x-www-form-urlencoded' },
         body: {
           '_csrf' => csrf,
-          'badge' => match_regex(/^[a-z0-9.-]+$/, 'bar'),
+          'badge' => match_regex(/\A[a-zA-Z0-9_.-]+\z/, 'Build_7-beta'),
           'pname' => match_regex(/^[a-z0-9]+$/, 'pact9'),
           'result' => match_regex(/^.+$/, 'after'),
           'why' => match_regex(/^.+$/, 'no reason')
@@ -705,7 +705,7 @@ class TestBazaRb < Minitest::Test
       .will_respond_with(status: 302)
     execute do |server|
       baza = client(server.port)
-      assert_equal('after', baza.enter('pact9', 'bar', 'no reason', 183) { 'after' })
+      assert_equal('after', baza.enter('pact9', 'Build_7-beta', 'no reason', 183) { 'after' })
     end
   end
 
@@ -713,13 +713,13 @@ class TestBazaRb < Minitest::Test
     interaction
       .given('user is authenticated')
       .given('product exists', { 'pname' => 'pact10' })
-      .given('durable exists', { 'id' => 32, 'file' => 'bar.txt', 'pname' => 'pact10' })
+      .given('durable exists', { 'id' => 32, 'file' => 'LICENSE', 'pname' => 'pact10' })
       .upon_receiving('a durable find request')
       .with_request(
         method: 'GET',
         path: '/durable-find',
         query: {
-          'file' => match_regex(/[a-z0-9.]+/, 'bar.txt'),
+          'file' => match_regex(/\A[\s\S]+\z/, 'LICENSE'),
           'pname' => match_regex(/^[a-z0-9]+$/, 'pact10')
         }
       )
@@ -729,7 +729,7 @@ class TestBazaRb < Minitest::Test
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
-      assert_equal(32, client(server.port).durable_find('pact10', 'bar.txt'))
+      assert_equal(32, client(server.port).durable_find('pact10', 'LICENSE'))
     end
   end
 
@@ -737,19 +737,19 @@ class TestBazaRb < Minitest::Test
     interaction
       .given('user is authenticated')
       .given('product exists', { 'pname' => 'pact11' })
-      .given('durable missing', { 'file' => 'bar.txt', 'pname' => 'pact11' })
+      .given('durable missing', { 'file' => 'LICENSE', 'pname' => 'pact11' })
       .upon_receiving('a durable find request that returns not found')
       .with_request(
         method: 'GET',
         path: '/durable-find',
         query: {
-          'file' => match_regex(/[a-z0-9.]+/, 'bar.txt'),
+          'file' => match_regex(/\A[\s\S]+\z/, 'LICENSE'),
           'pname' => match_regex(/^[a-z0-9]+$/, 'pact11')
         }
       )
       .will_respond_with(status: 404)
     execute do |server|
-      assert_nil(client(server.port).durable_find('pact11', 'bar.txt'))
+      assert_nil(client(server.port).durable_find('pact11', 'LICENSE'))
     end
   end
 
