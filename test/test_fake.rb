@@ -418,4 +418,42 @@ class TestFake < Minitest::Test
   def test_csrf
     assert_equal('fake-csrf-token', BazaRb::Fake.new.csrf)
   end
+
+  def test_transfer_rejects_sub_microzent_amounts
+    fake = BazaRb::Fake.new
+    baza = BazaRb.new('127.0.0.1', 80, '000')
+    [1e-7, 0.0000009, BigDecimal('1e-7'), BigDecimal('0.0000009')].each do |tiny|
+      assert_equal(
+        assert_raises(RuntimeError) { baza.transfer('jeff', tiny, 'pay') }.message,
+        assert_raises(RuntimeError) { fake.transfer('jeff', tiny, 'pay') }.message
+      )
+    end
+    assert_equal(42, fake.transfer('jeff', 1e-6, 'pay'))
+    assert_equal(42, fake.transfer('jeff', BigDecimal('0.000001'), 'pay'))
+  end
+
+  def test_fee_rejects_sub_microzent_amounts
+    fake = BazaRb::Fake.new
+    baza = BazaRb.new('127.0.0.1', 80, '000')
+    [1e-7, 0.0000009, BigDecimal('1e-7'), BigDecimal('0.0000009')].each do |tiny|
+      assert_equal(
+        assert_raises(RuntimeError) { baza.fee('unknown', tiny, 'pay', 42) }.message,
+        assert_raises(RuntimeError) { fake.fee('unknown', tiny, 'pay', 42) }.message
+      )
+    end
+    assert_equal(42, fake.fee('unknown', 1e-6, 'pay', 42))
+    assert_equal(42, fake.fee('unknown', BigDecimal('0.000001'), 'pay', 42))
+  end
+
+  def test_sub_microzent_zero_after_truncation_raises
+    fake = BazaRb::Fake.new
+    assert_equal(
+      'The "amount" must be positive',
+      assert_raises(RuntimeError) { fake.transfer('jeff', BigDecimal('0.0000001'), 'pay') }.message
+    )
+    assert_equal(
+      'The "amount" must be positive',
+      assert_raises(RuntimeError) { fake.fee('unknown', BigDecimal('0.0000001'), 'pay', 42) }.message
+    )
+  end
 end

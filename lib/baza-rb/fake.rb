@@ -204,11 +204,7 @@ class BazaRb::Fake
   def transfer(recipient, amount, summary, job: nil, badge: nil)
     raise(RuntimeError, 'The "recipient" is nil') if recipient.nil?
     raise(RuntimeError, "The recipient #{recipient.inspect} is not valid") unless recipient.match?(/\A[a-zA-Z0-9-]+\z/)
-    raise(RuntimeError, 'The "amount" is nil') if amount.nil?
-    unless amount.is_a?(Float) || amount.is_a?(BigDecimal)
-      raise(RuntimeError, 'The "amount" must be Float or BigDecimal')
-    end
-    raise(RuntimeError, 'The "amount" must be positive') unless amount.positive?
+    checkamount(amount)
     raise(RuntimeError, 'The "summary" is nil') if summary.nil?
     raise(RuntimeError, "The summary #{summary.inspect} is empty") if summary.empty?
     checkid(job) unless job.nil?
@@ -226,11 +222,7 @@ class BazaRb::Fake
   def fee(tab, amount, summary, job)
     raise(RuntimeError, 'The "tab" is nil') if tab.nil?
     raise(RuntimeError, 'The "tab" may not be empty') if tab.empty?
-    raise(RuntimeError, 'The "amount" is nil') if amount.nil?
-    unless amount.is_a?(Float) || amount.is_a?(BigDecimal)
-      raise(RuntimeError, 'The "amount" must be Float or BigDecimal')
-    end
-    raise(RuntimeError, 'The "amount" must be positive') unless amount.positive?
+    checkamount(amount)
     raise(RuntimeError, 'The "job" is nil') if job.nil?
     raise(RuntimeError, 'The "job" must be Integer') unless job.is_a?(Integer)
     raise(RuntimeError, 'The "job" must be positive') unless job.positive?
@@ -284,5 +276,15 @@ class BazaRb::Fake
 
   def checkfile(file)
     raise(RuntimeError, 'The file must exist') unless File.exist?(file)
+  end
+
+  def checkamount(amount)
+    raise(RuntimeError, 'The "amount" is nil') if amount.nil?
+    unless amount.is_a?(Float) || amount.is_a?(BigDecimal)
+      raise(RuntimeError, 'The "amount" must be Float or BigDecimal')
+    end
+    raise(RuntimeError, 'The "amount" must be positive') unless amount.positive?
+    return unless amount.finite?
+    raise(RuntimeError, 'The "amount" must be positive') unless BigDecimal(amount.to_s).truncate(6).positive?
   end
 end
