@@ -418,4 +418,53 @@ class TestFake < Minitest::Test
   def test_csrf
     assert_equal('fake-csrf-token', BazaRb::Fake.new.csrf)
   end
+
+  def test_push_rejects_invalid_chunk_sizes
+    fake = BazaRb::Fake.new
+    [0, -1, nil, 1.5, '1024'].each do |size|
+      assert_equal(
+        'The "chunk_size" must be a positive Integer',
+        assert_raises(RuntimeError) do
+          fake.push('test-job', 'payload', [], chunk_size: size)
+        end.message
+      )
+    end
+    assert_equal(42, fake.push('test-job', 'payload', [], chunk_size: 1))
+  end
+
+  def test_durable_save_rejects_invalid_chunk_sizes
+    fake = BazaRb::Fake.new
+    Tempfile.create('fake-chunk') do |file|
+      file.write('payload')
+      file.flush
+      [0, -42, nil, 2.5, '512'].each do |size|
+        assert_equal(
+          'The "chunk_size" must be a positive Integer',
+          assert_raises(RuntimeError) do
+            fake.durable_save(42, file.path, chunk_size: size)
+          end.message
+        )
+      end
+      assert_nil(fake.durable_save(42, file.path, chunk_size: 1))
+    end
+  end
+
+  def test_push_and_durable_save_chunk_size_parity
+    fake = BazaRb::Fake.new
+    baza = BazaRb.new('127.0.0.1', 80, '000')
+    Tempfile.create('parity-chunk') do |file|
+      file.write('abc')
+      file.flush
+      [0, -5, :bad].each do |size|
+        assert_equal(
+          assert_raises(RuntimeError) { baza.push('test-job', 'abc', [], chunk_size: size) }.message,
+          assert_raises(RuntimeError) { fake.push('test-job', 'abc', [], chunk_size: size) }.message
+        )
+        assert_equal(
+          assert_raises(RuntimeError) { baza.durable_save(42, file.path, chunk_size: size) }.message,
+          assert_raises(RuntimeError) { fake.durable_save(42, file.path, chunk_size: size) }.message
+        )
+      end
+    end
+  end
 end
