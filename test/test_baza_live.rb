@@ -34,6 +34,7 @@ class TestBazaLive < Minitest::Test
   LIVE = BazaRb.new(HOST, PORT, TOKEN, loog: Loog::NULL)
 
   def test_live_full_cycle
+    @cycle = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     WebMock.enable_net_connect!
     skip('We are offline') unless connected?
     fb = Factbase.new
@@ -44,14 +45,7 @@ class TestBazaLive < Minitest::Test
     assert(LIVE.name_exists?(n))
     assert_predicate(LIVE.recent(n), :positive?)
     id = LIVE.recent(n)
-    assert(
-      wait_for(15 * 60) do
-        sleep(5)
-        LIVE.finished?(id)
-      end,
-      "Job ##{id} (#{n.inspect}) did not finish in #{(Time.now - Time.now).round}s at #{HOST}, " \
-      'which most probably means it got stuck on the Zerocracy platform and never completed'
-    )
+    completion(id, n, @cycle)
     refute_nil(LIVE.pull(id))
     refute_nil(LIVE.stdout(id))
     refute_nil(LIVE.exit_code(id))
@@ -128,6 +122,36 @@ class TestBazaLive < Minitest::Test
     WebMock.enable_net_connect!
     skip('We are offline') unless connected?
     assert_operator(LIVE.csrf.length, :>, 10)
+  end
+
+  def test_polling_deadline
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC) - 40
+    define_singleton_method(:wait_for) do |budget|
+      assert_operator(budget, :>, 0)
+      assert_operator(budget, :<, Deadline::SECONDS - 40)
+      false
+    end
+    error = assert_raises(Minitest::Assertion) { completion(123, 'example', started) }
+    assert_includes(error.message, 'Job #123')
+    assert_match(/after [1-9][0-9]*s/, error.message)
+  end
+
+  def test_exhausted_deadline
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC) - Deadline::SECONDS
+    define_singleton_method(:wait_for) { |_| flunk('Unexpected poll') }
+    assert_includes(assert_raises(Minitest::Assertion) { completion(456, 'example', started) }.message, 'Job #456')
+  end
+
+  def completion(id, product, started)
+    elapsed = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) - started }
+    remaining = Deadline::SECONDS - elapsed.call - 5
+    assert(
+      remaining.positive? && wait_for(remaining) do
+        sleep(5)
+        LIVE.finished?(id)
+      end,
+      "Job ##{id} (#{product.inspect}) was still pending after #{elapsed.call.round}s at #{HOST}"
+    )
   end
 
   def fake_name
