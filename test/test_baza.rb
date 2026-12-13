@@ -38,22 +38,36 @@ class TestBazaRb < Minitest::Test
     end
     raise RuntimeError, 'Pact metadata missing' unless json['metadata']
     raise RuntimeError, 'Pact specification version missing' unless json.dig('metadata', 'pactSpecification', 'version')
-    answers = %w[yes done]
-    json['interactions'].each do |int|
-      raw = int.dig('response', 'body')
-      body = raw.is_a?(Hash) ? raw['content'] : raw
-      next if body.nil? || body.empty?
-      next if answers.include?(body)
-      rules = int.dig('response', 'matchingRules', 'body') || int.dig('response', 'matchingRules')
-      raise RuntimeError, "Response body '#{body}' in '#{int['description']}' looks dynamic but has no matchingRules" if
-        rules.nil? && body.match?(/^[0-9]+(\.[0-9]+)?$/)
-    end
+    json['interactions'].each { |int| validate(int) }
     json['metadata']['client'] = { 'name' => 'BazaRb', 'version' => BazaRb::VERSION, 'date' => Time.now.utc.iso8601 }
     File.write(pact, JSON.pretty_generate(json))
   end
 
+  def self.validate(int)
+    raw = int.dig('response', 'body')
+    body = raw.is_a?(Hash) ? raw['content'] : raw
+    return unless body.is_a?(String) && body.match?(/\A-?[0-9]+(?:\.[0-9]+)?\z/)
+    rules = int.dig('response', 'matchingRules', 'body', '$', 'matchers')
+    return if rules.is_a?(Array) && !rules.empty?
+    raise(RuntimeError, "Response body '#{body}' in '#{int['description']}' looks dynamic but has no body matcher")
+  end
+
   def setup
     WebMock.allow_net_connect!
+  end
+
+  def test_numeric_body_requires_its_own_matcher
+    rules = { 'header' => { 'Content-Type' => { 'matchers' => [{ 'match' => 'type' }] } } }
+    response = { 'body' => { 'content' => '124' }, 'matchingRules' => rules }
+    interaction = { 'description' => 'a recent job check', 'response' => response }
+    error = assert_raises(RuntimeError) { self.class.validate(interaction) }
+    assert_includes(error.message, 'a recent job check')
+    assert_includes(error.message, '124')
+    response['body'] = { 'content' => '-1' }
+    rules['body'] = { '$' => { 'matchers' => [] } }
+    assert_raises(RuntimeError) { self.class.validate(interaction) }
+    rules['body']['$']['matchers'] << { 'match' => 'regex', 'regex' => '^-?[0-9]+$' }
+    assert_nil(self.class.validate(interaction))
   end
 
   def test_version_is_set
