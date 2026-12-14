@@ -911,16 +911,16 @@ class BazaRb
         params[:body] = slice
         params[:headers]['Content-Length'] = slice.bytesize.to_s
         params = zipped(params) if @compress
+        ret = nil
         begin
-          ret =
-            attempt do
-              checked(
-                retry_on do
-                  Typhoeus::Request.put(uri.to_s, params)
-                end
-              )
+          attempt do
+            retry_on do
+              ret = Typhoeus::Request.put(uri.to_s, params)
             end
+            checked(ret)
+          end
         rescue BazaRb::ServerFailure => e
+          raise unless rewindable?(ret, total, chunk_size)
           match = e.message.match(/Expecting chunk #(\d+)/)
           raise if match.nil?
           rewinds += 1
@@ -951,6 +951,11 @@ class BazaRb
       end
       throw(:"Uploaded #{sent} bytes to #{uri}#{" in #{chunk + 1} chunks" if chunk.positive?}")
     end
+  end
+
+  # Transient responses already consumed their retry budget in retry_on.
+  def rewindable?(response, total, chunk_size)
+    total > chunk_size && response.code.between?(400, 498) && ![408, 429].include?(response.code)
   end
 
   # Format a positive payment amount without rounding it up.
