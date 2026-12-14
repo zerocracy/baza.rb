@@ -58,7 +58,8 @@ class BazaRb
   # @param [Integer] port The TCP port to connect to (usually 443 for HTTPS)
   # @param [String] token Your Zerocracy API authentication token
   # @param [Boolean] ssl Whether to use SSL/HTTPS (default: true)
-  # @param [Float] timeout Connection and request timeout in seconds (default: 30)
+  # @param [Numeric] timeout Finite, nonnegative timeout in seconds for connection and request (default: 30)
+  # @raise [ArgumentError] If the timeout is not a finite, nonnegative real number
   # @param [Integer] retries Number of retries on connection failure (default: 5)
   # @param [Integer] pause The factor on pause (<1 means faster, >1 means slower)
   # @param [Loog] loog The logging facility (default: Loog::NULL)
@@ -68,6 +69,9 @@ class BazaRb
     @port = port
     @ssl = ssl
     @token = token
+    unless timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && !timeout.negative?
+      raise(ArgumentError, 'Timeout must be a finite, nonnegative number of seconds')
+    end
     @timeout = timeout
     @loog = loog
     @retries = retries
