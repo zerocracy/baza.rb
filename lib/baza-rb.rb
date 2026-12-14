@@ -792,12 +792,14 @@ class BazaRb
     chunk = 0
     blanks = [204, 302]
     modes = { 200 => 'wb', 206 => 'ab' }
+    contiguous = true
     elapsed(@loog, level: Logger::INFO) do
       loop do
         slice = ''
+        offset = File.size(file)
         ret =
           attempt do
-            checked(
+            response =
               retry_on do
                 slice = ''
                 request = Typhoeus::Request.new(
@@ -806,7 +808,7 @@ class BazaRb
                   headers: headers.merge(
                     'Accept' => '*/*',
                     'Accept-Encoding' => 'gzip',
-                    'Range' => "bytes=#{File.size(file)}-"
+                    'Range' => "bytes=#{offset}-"
                   ),
                   connecttimeout: @timeout,
                   timeout: @timeout
@@ -816,10 +818,13 @@ class BazaRb
                 end
                 request.run
                 request.response
-              end,
-              [200, 206, 204, 302]
-            )
+              end
+            checked(response, statuses(response, offset, contiguous))
           end
+        if ret.code == 416
+          chunk -= 1
+          break
+        end
         rheaders = ret.headers || {}
         gzipped = rheaders['Content-Encoding']&.casecmp?('gzip')
         msg = [
@@ -847,18 +852,36 @@ class BazaRb
         end
         @loog.debug(msg.compact.join(', '))
         break if ret.code == 200
-        range, total = crange(rheaders)
-        raise(RuntimeError, "Total size is not valid (#{total.inspect})") unless total.match?(/\A(?:\*|[0-9]+)\z/)
-        _b, e = range.split('-', 2)
-        raise(RuntimeError, "Range is not valid (#{range.inspect})") if e.nil?
-        raise(RuntimeError, "Range is not valid (#{range.inspect})") unless e.match?(/\A[0-9]+\z/)
-        break if e.to_i == total.to_i - 1
-        break if total == '0'
+        contiguous &&= continuing?(rheaders, offset, slice)
+        break if complete?(rheaders)
         chunk += 1
         sleep(1) if rheaders['Content-Length'].to_i.zero?
       end
       throw(:"Downloaded #{File.size(file)} bytes in #{chunk + 1} chunks from #{uri}")
     end
+  end
+
+  # A 416 can confirm EOF after contiguous ranges with unknown total length.
+  def statuses(response, offset, contiguous)
+    allowed = [200, 206, 204, 302]
+    return allowed unless contiguous && offset.positive? && response.code == 416
+    allowed << 416 if (response.headers || {})['Content-Range'].to_s.match?(%r{\Abytes \*/0*#{offset}\z}i)
+    allowed
+  end
+
+  def continuing?(headers, offset, slice)
+    coding = headers['Content-Encoding']
+    !slice.empty? && (coding.nil? || coding.to_s.casecmp?('identity')) &&
+      headers['Content-Range'].to_s.match?(%r{\Abytes 0*#{offset}-0*#{offset + slice.bytesize - 1}/\*\z}i)
+  end
+
+  def complete?(headers)
+    range, total = crange(headers)
+    raise(RuntimeError, "Total size is not valid (#{total.inspect})") unless total.match?(/\A(?:\*|[0-9]+)\z/)
+    _b, e = range.split('-', 2)
+    raise(RuntimeError, "Range is not valid (#{range.inspect})") if e.nil?
+    raise(RuntimeError, "Range is not valid (#{range.inspect})") unless e.match?(/\A[0-9]+\z/)
+    e.to_i == total.to_i - 1 || total == '0'
   end
 
   def crange(headers)
