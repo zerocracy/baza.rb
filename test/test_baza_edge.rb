@@ -256,6 +256,13 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_reads_multibyte_stdout_over_http
+    output = 'Hello, Джеф!'
+    with_http(200, output) do |baza|
+      assert_equal(output.b, baza.stdout(42).b)
+    end
+  end
+
   def test_push_with_meta
     WebMock.enable_net_connect!
     assert_equal(
@@ -1535,8 +1542,8 @@ class TestBazaRbEdge < Minitest::Test
           req.parse(socket)
           body = req.body
           len = req.header['content-length'].first.to_i
-          if body.nil? || len == body.size
-            socket.puts("HTTP/1.1 #{code} OK\r\nContent-Length: #{response.length}\r\n\r\n#{response}")
+          if body.nil? || len == body.bytesize
+            socket.write("HTTP/1.1 #{code} OK\r\nContent-Length: #{response.bytesize}\r\n\r\n#{response}")
           else
             socket.puts("HTTP/1.1 400 Bad Request\r\n")
           end
