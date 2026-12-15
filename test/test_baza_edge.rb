@@ -389,7 +389,7 @@ class TestBazaRbEdge < Minitest::Test
     {
       'application/octet-stream' => 'café'.b,
       'text/plain; charset=iso-8859-1' => 'café'.b,
-      'text/plain' => "caf\xE9".b
+      'text/plain' => "\xE9".b
     }.each do |mime, body|
       stub_request(:get, 'https://example.org/result?badge=stamp')
         .to_return(body: body.dup, headers: { 'Content-Type' => mime })
