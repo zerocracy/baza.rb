@@ -60,7 +60,7 @@ class BazaRb
   # @param [Boolean] ssl Whether to use SSL/HTTPS (default: true)
   # @param [Float] timeout Connection and request timeout in seconds (default: 30)
   # @param [Integer] retries Number of retries on connection failure (default: 5)
-  # @param [Integer] pause The factor on pause (<1 means faster, >1 means slower)
+  # @param [Float] pause The factor on pause (<1 means faster, >1 means slower)
   # @param [Loog] loog The logging facility (default: Loog::NULL)
   # @param [Boolean] compress Whether to use GZIP compression for requests/responses (default: true)
   def initialize(host, port, token, ssl: true, timeout: 30, retries: 5, pause: 1, loog: Loog::NULL, compress: true)
@@ -71,7 +71,7 @@ class BazaRb
     @timeout = timeout
     @loog = loog
     @retries = retries
-    @pause = ENV.fetch('BAZA_BACKOFF', pause).to_i
+    @pause = Float(ENV.fetch('BAZA_BACKOFF', pause))
     @compress = compress
     @mutex = Mutex.new
   end
@@ -79,11 +79,13 @@ class BazaRb
   # Get GitHub login name of the logged in user.
   #
   # @return [String] GitHub nickname of the authenticated user
+  # @raise [StandardError] If login response is empty or malformed
   # @raise [ServerFailure] If authentication fails or server returns an error
   def whoami
     nick = nil
     elapsed(@loog, level: Logger::INFO) do
       nick = get(home.append('whoami')).body
+      raise(StandardError, "Invalid login received: '#{nick}'") unless nick&.match?(/\A!?[a-z0-9-]+\z/i)
       throw(:"I know that I am @#{nick}, at #{@host}")
     end
     nick
@@ -124,7 +126,7 @@ class BazaRb
     raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.is_a?(Integer)
     raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.positive?
     elapsed(@loog, level: Logger::INFO) do
-      Tempfile.open do |file|
+      Tempfile.create do |file|
         File.binwrite(file.path, data)
         upload(
           home.append('push').append(pname),
@@ -150,7 +152,7 @@ class BazaRb
     raise(RuntimeError, 'The ID of the job must be a positive integer') unless id.positive?
     data = ''
     elapsed(@loog, level: Logger::INFO) do
-      Tempfile.open do |file|
+      Tempfile.create do |file|
         download(home.append('pull').append("#{id}.fb"), file.path)
         data = File.binread(file)
         throw(:"Pulled #{data.bytesize} bytes of job ##{id} factbase at #{@host}")
@@ -307,7 +309,16 @@ class BazaRb
     raise(RuntimeError, "The name #{pname.inspect} is too long") if pname.length > 32
     exists = false
     elapsed(@loog, level: Logger::INFO) do
-      exists = get(home.append('exists').append(pname)).body == 'yes'
+      ret = get(home.append('exists').append(pname))
+      exists =
+        case ret.body
+        when 'yes'
+          true
+        when 'no'
+          false
+        else
+          raise(RuntimeError, "Invalid response body from /exists/#{pname}: '#{ret.body}'")
+        end
       throw(:"The name #{pname.inspect} #{exists ? 'exists' : "doesn't exist"} at #{@host}")
     end
     exists
@@ -324,6 +335,7 @@ class BazaRb
   # @param [String] file The path to the file to upload
   # @return [Integer] The ID of the created durable
   # @raise [ServerFailure] If the upload fails
+  # @raise [RuntimeError] If the response omits a valid durable ID
   def durable_place(pname, file)
     raise(RuntimeError, 'The "pname" of the durable is nil') if pname.nil?
     raise(RuntimeError, 'The "pname" of the durable may not be empty') if pname.empty?
@@ -339,14 +351,17 @@ class BazaRb
     end
     id = nil
     elapsed(@loog, level: Logger::INFO) do
-      id = post(
-        home.append('durable-place'),
-        {
-          'pname' => pname,
-          'file' => File.basename(file),
-          'zip' => File.open(file, 'rb')
-        }
-      ).headers['X-Zerocracy-DurableId'].to_i
+      id = identifier(
+        post(
+          home.append('durable-place'),
+          {
+            'pname' => pname,
+            'file' => File.basename(file),
+            'zip' => File.open(file, 'rb')
+          }
+        ),
+        'X-Zerocracy-DurableId'
+      )
       throw(:"Durable ##{id} (#{file}, #{File.size(file)} bytes) placed for job \"#{pname}\" at #{@host}")
     end
     id
@@ -582,12 +597,25 @@ class BazaRb
 
   private
 
+  # Read a positive decimal identifier from a response header.
+  # @param [Typhoeus::Response] response The response
+  # @param [String] header The identifier header name
+  # @return [Integer] The identifier
+  # @raise [RuntimeError] If the header is missing or malformed
+  def identifier(response, header)
+    value = response.headers[header].to_s.b
+    unless value.match?(/\A[1-9][0-9]*\z/)
+      raise(RuntimeError, "Invalid #{header} response header: expected a positive decimal ID")
+    end
+    Integer(value, 10)
+  end
+
   # Calculate exponential backoff in seconds for a given attempt number.
   #
   # @param [Integer] attempt The attempt number (1-based)
-  # @return [Integer] The number of seconds to sleep
+  # @return [Float] The number of seconds to sleep
   def backoff(attempt)
-    @pause * (2**attempt)
+    @pause.to_f * (2**attempt)
   end
 
   # Stick host from X-Zerocracy-Host header if present.
@@ -895,6 +923,7 @@ class BazaRb
     }
     total = File.size(file)
     chunk = 0
+    frontier = 0
     sent = 0
     rewinds = 0
     elapsed(@loog, level: Logger::INFO) do
@@ -912,6 +941,7 @@ class BazaRb
         params[:body] = slice
         params[:headers]['Content-Length'] = slice.bytesize.to_s
         params = zipped(params) if @compress
+        frontier = [frontier, chunk].max
         begin
           ret =
             attempt do
@@ -928,6 +958,7 @@ class BazaRb
           raise if rewinds > @retries
           target = match[1].to_i
           raise if chunk_size * target >= total
+          raise if target > frontier + 1
           @loog.info(
             "Server lost upload state at chunk ##{chunk}, " \
             "restarting from chunk ##{target} (rewind no.#{rewinds})"
