@@ -34,7 +34,7 @@ class BazaRb
         end
       end
       unzipped
-    rescue Zlib::GzipFile::Error => e
+    rescue Zlib::DataError, Zlib::GzipFile::Error => e
       raise(BadCompression, "Failed to unzip #{data.bytesize} bytes: #{e.message}")
     end
 
