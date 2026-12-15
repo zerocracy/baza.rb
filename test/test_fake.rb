@@ -418,4 +418,19 @@ class TestFake < Minitest::Test
   def test_csrf
     assert_equal('fake-csrf-token', BazaRb::Fake.new.csrf)
   end
+
+  def test_transfer_rejects_empty_and_multiline_badge
+    fake = BazaRb::Fake.new
+    assert_equal(
+      'The "badge" may not be empty',
+      assert_raises(RuntimeError) { fake.transfer('jeff', 1.0, 'pay', badge: '') }.message
+    )
+    ["bad\nbadge", "bad\r\nbadge", "\nbad"].each do |badge|
+      assert_equal(
+        "The badge #{badge.inspect} is not valid",
+        assert_raises(RuntimeError) { fake.transfer('jeff', 1.0, 'pay', badge:) }.message
+      )
+    end
+    assert_equal(42, fake.transfer('jeff', 1.0, 'pay', badge: 'pay-reward-42'))
+  end
 end
