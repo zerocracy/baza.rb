@@ -589,6 +589,45 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_unzip_damaged_deflate_block
+    io = StringIO.new
+    gz = Zlib::GzipWriter.new(io)
+    gz.write('test data to compress' * 10)
+    gz.close
+    broken = io.string.dup
+    broken.setbyte(10, 0xff)
+    err = assert_raises(BazaRb::BadCompression) { fake_baza.__send__(:unzip, broken) }
+    assert_includes(err.message, 'Failed to unzip')
+    assert_instance_of(Zlib::DataError, err.cause)
+  end
+
+  def test_unzip_corrupted_deflate_stream
+    io = StringIO.new
+    gz = Zlib::GzipWriter.new(io)
+    gz.write('another payload of text for compression testing' * 20)
+    gz.close
+    broken = io.string.dup
+    broken.setbyte(15, 0xff)
+    err = assert_raises(BazaRb::BadCompression) { fake_baza.__send__(:unzip, broken) }
+    assert_includes(err.message, 'Failed to unzip')
+    assert_instance_of(Zlib::DataError, err.cause)
+  end
+
+  def test_unzip_invalid_gzip_header
+    err = assert_raises(BazaRb::BadCompression) { fake_baza.__send__(:unzip, 'not a gzip file at all') }
+    assert_includes(err.message, 'Failed to unzip')
+    assert_kind_of(Zlib::GzipFile::Error, err.cause)
+  end
+
+  def test_unzip_valid_gzip_roundtrip
+    original = 'hello world, this is a test string for compression'
+    io = StringIO.new
+    gz = Zlib::GzipWriter.new(io)
+    gz.write(original)
+    gz.close
+    assert_equal(original, fake_baza.__send__(:unzip, io.string))
+  end
+
   def test_checked_with_internal_error
     WebMock.disable_net_connect!
     stub_request(:get, 'https://example.org:443/test')
@@ -1062,6 +1101,55 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(assert_raises(RuntimeError) { fake_baza.push('a' * 33, 'data', []) }.message, 'is too long')
   end
 
+  def test_push_removes_temporary_file
+    baza = BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false)
+    baza.define_singleton_method(:upload) do |_uri, path, _headers, **_kwargs|
+      @seen = path
+      true
+    end
+    baza.push('myproduct', 'sample-factbase-data', [])
+    seen = baza.instance_variable_get(:@seen)
+    refute_nil(seen, 'Temporary file path was yielded to upload')
+    refute_path_exists(seen, 'Temporary file used during push should be unlinked after return')
+  end
+
+  def test_pull_removes_temporary_file
+    baza = BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false)
+    baza.define_singleton_method(:download) do |_uri, path|
+      @seen = path
+      File.binwrite(path, 'sample-data')
+      true
+    end
+    assert_equal('sample-data', baza.pull(42))
+    seen = baza.instance_variable_get(:@seen)
+    refute_nil(seen, 'Temporary file path was yielded to download')
+    refute_path_exists(seen, 'Temporary file used during pull should be unlinked after return')
+  end
+
+  def test_push_removes_temporary_file_on_error
+    baza = BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false)
+    baza.define_singleton_method(:upload) do |_uri, path, _headers, **_kwargs|
+      @seen = path
+      raise(StandardError, 'failed')
+    end
+    assert_raises(StandardError) { baza.push('myproduct', 'sample-factbase-data', []) }
+    seen = baza.instance_variable_get(:@seen)
+    refute_nil(seen)
+    refute_path_exists(seen)
+  end
+
+  def test_pull_removes_temporary_file_on_error
+    baza = BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false)
+    baza.define_singleton_method(:download) do |_uri, path|
+      @seen = path
+      raise(StandardError, 'failed')
+    end
+    assert_raises(StandardError) { baza.pull(42) }
+    seen = baza.instance_variable_get(:@seen)
+    refute_nil(seen)
+    refute_path_exists(seen)
+  end
+
   def test_transfer_raises_when_amount_is_not_positive
     [0.0, -1.0, -0.000001].each do |amount|
       assert_equal(
@@ -1327,6 +1415,74 @@ class TestBazaRbEdge < Minitest::Test
         'when the X-Zerocracy-Flash header does not carry an "Expecting chunk #N" hint'
       )
     end
+  end
+
+  def test_upload_rejects_hint_that_skips_unsent_data
+    WebMock.disable_net_connect!
+    received = []
+    stub_request(:put, 'https://example.org:443/durables/42').to_return do |request|
+      chunk = request.headers.fetch('X-Zerocracy-Chunk')
+      received << chunk
+      if chunk == '0'
+        { status: 400, headers: { 'X-Zerocracy-Flash' => 'Expecting chunk #2, received #0' } }
+      else
+        { status: 200 }
+      end
+    end
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'payload')
+      File.binwrite(file, 'ABC')
+      baza = BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false, retries: 1, pause: 0)
+      assert_match(
+        /Expecting chunk #2/,
+        assert_raises(BazaRb::ServerFailure) { baza.durable_save(42, file, chunk_size: 1) }.message
+      )
+    end
+    assert_equal(['0'], received)
+  end
+
+  def test_upload_resumes_the_next_chunk
+    WebMock.disable_net_connect!
+    received = []
+    stub_request(:put, 'https://example.org:443/durables/42').to_return do |request|
+      chunk = request.headers.fetch('X-Zerocracy-Chunk')
+      received << chunk
+      if chunk == '0'
+        { status: 400, headers: { 'X-Zerocracy-Flash' => 'Expecting chunk #1, received #0' } }
+      else
+        { status: 200 }
+      end
+    end
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'payload')
+      File.binwrite(file, 'ABC')
+      BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false, retries: 1, pause: 0)
+        .durable_save(42, file, chunk_size: 1)
+    end
+    assert_equal(%w[0 1 2 3], received)
+  end
+
+  def test_upload_resumes_past_a_previous_rewind
+    WebMock.disable_net_connect!
+    received = []
+    stub_request(:put, 'https://example.org:443/durables/42').to_return do |request|
+      received << request.headers.fetch('X-Zerocracy-Chunk')
+      case received.length
+      when 3
+        { status: 400, headers: { 'X-Zerocracy-Flash' => 'Expecting chunk #0, received #2' } }
+      when 4
+        { status: 400, headers: { 'X-Zerocracy-Flash' => 'Expecting chunk #2, received #0' } }
+      else
+        { status: 200 }
+      end
+    end
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'payload')
+      File.binwrite(file, 'ABC')
+      BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false, retries: 2, pause: 0)
+        .durable_save(42, file, chunk_size: 1)
+    end
+    assert_equal(%w[0 1 2 0 2 3], received)
   end
 
   # Covers the out-of-range chunk rewind rejection in BazaRb#upload:
