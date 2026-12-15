@@ -32,7 +32,7 @@ class TestBazaRbEdge < Minitest::Test
 
   def test_stdout_decodes_the_charset_in_the_response
     stub_request(:get, 'https://example.org/stdout/17.txt')
-      .to_return(body: "caf\xE9".b, headers: { 'Content-Type' => 'text/plain; charset="ISO-8859-1"' })
+      .to_return(body: 'café'.encode('ISO-8859-1').b, headers: { 'Content-Type' => 'text/plain; charset="ISO-8859-1"' })
     assert_equal('café', fake_baza.stdout(17))
   end
 
