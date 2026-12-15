@@ -27,6 +27,8 @@ class TestWorkflows < Minitest::Test
 
   def test_pdd_and_xcop_are_pinned
     assert_match(/pdd-action@[0-9a-f]{40}/, File.read('.github/workflows/pdd.yml'))
-    assert_match(/xcop-action@v\d+\.\d+/, File.read('.github/workflows/xcop.yml'))
+    steps = YAML.load_file('.github/workflows/xcop.yml').dig('jobs', 'xcop', 'steps')
+    xcop = steps.filter_map { |step| step['uses'] }.find { |uses| uses.start_with?('g4s8/xcop-action@') }
+    assert_match(%r{\Ag4s8/xcop-action@[0-9a-f]{40}\z}, xcop)
   end
 end
