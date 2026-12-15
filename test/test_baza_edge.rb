@@ -248,6 +248,14 @@ class TestBazaRbEdge < Minitest::Test
     assert_nil(fake_baza.durable_find('valid-job', 'artifact.zip'))
   end
 
+  def test_https_uses_the_configured_port
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://example.org:80/whoami').to_return(body: 'explicit')
+    stub_request(:get, 'https://example.org/whoami').to_return(body: 'default')
+    assert_equal('explicit', BazaRb.new('example.org', 80, '000').whoami)
+    assert_equal('default', BazaRb.new('example.org', 443, '000').whoami)
+  end
+
   def test_real_http
     WebMock.enable_net_connect!
     assert_equal(
