@@ -569,7 +569,7 @@ class BazaRb
     raise(RuntimeError, 'The "job" must be positive') unless job.nil? || job.positive?
     elapsed(@loog, good: "Entered valve #{badge} to #{pname}") do
       ret = get(home.append('result').add(badge:), [200, 204])
-      return ret.body if ret.code == 200
+      return cached(ret) if ret.code == 200
       r = yield
       uri = home.append('valves')
       uri = uri.add(job:) unless job.nil?
@@ -607,6 +607,16 @@ class BazaRb
       raise(RuntimeError, "Invalid #{header} response header: expected a positive decimal ID")
     end
     Integer(value, 10)
+  end
+
+  # Recover the string encoding of a cached plain-text valve result.
+  def cached(response)
+    raw = response.body
+    type, *params = (response.headers || {})['Content-Type'].to_s.split(';').map(&:strip)
+    return raw unless type&.casecmp?('text/plain')
+    return raw if params.any? { |p| p.match?(/\Acharset\b/i) && !p.match?(/\Acharset\s*=\s*(?:"utf-?8"|utf-?8)\z/i) }
+    text = raw.dup.force_encoding(Encoding::UTF_8)
+    text.valid_encoding? ? text : raw
   end
 
   # Calculate exponential backoff in seconds for a given attempt number.

@@ -364,6 +364,41 @@ class TestBazaRbEdge < Minitest::Test
     assert_requested(:put, 'https://example.org:443/push/test-pname', times: 1)
   end
 
+  def test_enter_reads_unicode_from_a_cached_valve
+    WebMock.disable_net_connect!
+    lookup = 'https://example.org/result?badge=stamp'
+    value = 'café ☕'
+    ['text/plain', 'Text/Plain; charset="UTF-8"', 'text/plain; format=flowed'].each do |mime|
+      stub_request(:get, lookup).to_return(body: value.b, headers: { 'Content-Type' => mime })
+      assert_equal(value, fake_baza.enter('simple', 'stamp', 'reuse', nil) { flunk('unexpected cache miss') })
+    end
+    assert_not_requested(:post, 'https://example.org/valves')
+  end
+
+  def test_enter_preserves_headerless_bytes
+    client = fake_baza
+    reply = Typhoeus::Response.new(code: 200, body: 'abc'.b, total_time: 0.02)
+    client.define_singleton_method(:get) { |*| reply }
+    value = client.enter('simple', 'stamp', 'reuse', nil) { flunk('unexpected cache miss') }
+    assert_equal('abc', value)
+    assert_equal(Encoding::BINARY, value.encoding)
+  end
+
+  def test_enter_preserves_other_cached_bytes
+    WebMock.disable_net_connect!
+    {
+      'application/octet-stream' => 'café'.b,
+      'text/plain; charset=iso-8859-1' => 'café'.b,
+      'text/plain' => "caf\xE9".b
+    }.each do |mime, body|
+      stub_request(:get, 'https://example.org/result?badge=stamp')
+        .to_return(body: body.dup, headers: { 'Content-Type' => mime })
+      value = fake_baza.enter('simple', 'stamp', 'reuse', nil) { flunk('unexpected cache miss') }
+      assert_equal(body, value.b)
+      refute_equal(Encoding::UTF_8, value.encoding)
+    end
+  end
+
   def test_enter_raises_when_pname_is_nil
     assert_equal('The "pname" is nil', assert_raises(RuntimeError) { fake_baza.enter(nil, 'b', 'why', nil) }.message)
   end
