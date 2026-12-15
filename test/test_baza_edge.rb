@@ -1458,6 +1458,27 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(payload, 'owner=owner')
   end
 
+  def test_durable_load_rejects_bad_paths
+    WebMock.disable_net_connect!
+    baza = fake_baza(compress: false)
+    assert_equal(
+      'The "file" of the durable may not be empty',
+      assert_raises(RuntimeError) { baza.durable_load(42, '') }.message
+    )
+    Dir.mktmpdir do |dir|
+      assert_equal(
+        "The path '#{dir}' is a directory",
+        assert_raises(RuntimeError) { baza.durable_load(42, dir) }.message
+      )
+      assert_not_requested(:get, 'https://example.org:443/durables/42')
+      target = File.join(dir, 'ok.bin')
+      stub_request(:get, 'https://example.org:443/durables/42').to_return(status: 200, body: 'payload')
+      baza.durable_load(42, target)
+      assert_equal('payload', File.binread(target))
+    end
+    assert_requested(:get, 'https://example.org:443/durables/42', times: 1)
+  end
+
   private
 
   def with_gzip(coding)
