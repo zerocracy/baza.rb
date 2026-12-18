@@ -24,6 +24,20 @@ require_relative '../lib/baza-rb/fake'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestBazaRbEdge < Minitest::Test
+  def test_rejects_invalid_timeouts
+    [-1, -0.01, Float::NAN, Float::INFINITY, -Float::INFINITY, 'abc', nil, Complex(1, 2)].each do |timeout|
+      assert_match(/timeout/i, assert_raises(ArgumentError) { BazaRb.new('example.org', 443, '000', timeout:) }.message)
+    end
+  end
+
+  def test_accepts_zero_and_fractional_timeouts
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://example.org/whoami').to_return(body: 'alice')
+    [0, 0.01, 30].each do |timeout|
+      assert_equal('alice', BazaRb.new('example.org', 443, '000', timeout:).whoami)
+    end
+  end
+
   def test_recent_rejects_malformed_job_id
     WebMock.disable_net_connect!
     ['', 'error', '<html>error</html>', '12junk', '0', '-1', '1.5', '1_2', '0x10', "12\n"].each do |body|
