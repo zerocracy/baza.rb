@@ -372,6 +372,7 @@ class BazaRb
   # @param [String] file The file to upload
   # @param [Integer] chunk_size Maximum size of one chunk
   # @raise [ServerFailure] If the save operation fails
+  # @raise [IOError] If a chunk does not match the initial source size
   def durable_save(id, file, chunk_size: DEFAULT_CHUNK_SIZE)
     raise(RuntimeError, 'The ID of the durable is nil') if id.nil?
     raise(RuntimeError, 'The ID of the durable must be an Integer') unless id.is_a?(Integer)
@@ -913,6 +914,7 @@ class BazaRb
   # @param [String] file The local file path to upload from
   # @param [Hash] extra Hash of extra HTTP headers to include
   # @param [Integer] chunk_size Maximum size of each chunk in bytes
+  # @raise [IOError] If a chunk does not match the initial source size
   # @raise [ServerFailure] If the upload fails
   def upload(uri, file, extra = {}, chunk_size: DEFAULT_CHUNK_SIZE)
     params = {
@@ -937,6 +939,10 @@ class BazaRb
           else
             File.binread(file)
           end
+        expected = (total - (chunk_size * chunk)).clamp(0, chunk_size)
+        unless slice.bytesize == expected
+          raise(IOError, "Source size changed at chunk ##{chunk}: expected #{expected} bytes, got #{slice.bytesize}")
+        end
         params[:body] = slice
         params[:headers]['Content-Length'] = slice.bytesize.to_s
         params = zipped(params) if @compress
