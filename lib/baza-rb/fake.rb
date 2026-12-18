@@ -296,4 +296,9 @@ class BazaRb::Fake
   def checkfile(file)
     raise(RuntimeError, 'The file must exist') unless File.exist?(file)
   end
+
+  def checkchunk(chunk_size)
+    raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.is_a?(Integer)
+    raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.positive?
+  end
 end
