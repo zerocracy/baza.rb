@@ -24,6 +24,16 @@ require_relative '../lib/baza-rb/fake'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestBazaRbEdge < Minitest::Test
+  def test_stdout_counts_empty_lines_in_the_log
+    WebMock.disable_net_connect!
+    { "first\n\n" => 2, "\n" => 1, 'last' => 1, '' => 0 }.each do |body, count|
+      stub_request(:get, 'https://example.org/stdout/17.txt').to_return(body:)
+      log = Loog::Buffer.new
+      assert_equal(body, BazaRb.new('example.org', 443, '000', loog: log).stdout(17))
+      assert_includes(log.to_s, "has #{count} #{count == 1 ? 'line' : 'lines'}")
+    end
+  end
+
   def test_recent_rejects_malformed_job_id
     WebMock.disable_net_connect!
     ['', 'error', '<html>error</html>', '12junk', '0', '-1', '1.5', '1_2', '0x10', "12\n"].each do |body|
