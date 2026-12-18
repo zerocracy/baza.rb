@@ -3,7 +3,9 @@ PATH
   specs:
     baza.rb (0.0.0)
       base64 (~> 0.3)
+      bigdecimal
       elapsed (~> 0.2)
+      factbase (~> 0.16)
       iri (~> 0.11)
       logger (~> 1.6)
       loog (~> 0.6)
@@ -292,7 +294,6 @@ DEPENDENCIES
   base64 (~> 0.3)
   baza.rb!
   diff-lcs (= 1.6.2)
-  factbase (~> 0.16)
   minitest (~> 6.0)
   minitest-reporters (~> 1.7)
   nio4r (= 2.7.5)
