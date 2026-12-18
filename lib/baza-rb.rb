@@ -671,8 +671,8 @@ class BazaRb
   def home
     Iri.new('')
       .host(@host)
-      .port(@port)
       .scheme(@ssl ? 'https' : 'http')
+      .port(@port)
   end
 
   # Execute a block with retries on timeout.
