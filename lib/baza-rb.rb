@@ -822,12 +822,12 @@ class BazaRb
     modes = { 200 => 'wb', 206 => 'ab' }
     elapsed(@loog, level: Logger::INFO) do
       loop do
-        slice = ''
+        slice = ''.b
         ret =
           attempt do
             checked(
               retry_on do
-                slice = ''
+                slice.clear
                 request = Typhoeus::Request.new(
                   uri.to_s,
                   method: :get,
@@ -840,7 +840,7 @@ class BazaRb
                   timeout: @timeout
                 )
                 request.on_body do |data|
-                  slice += data
+                  slice << data
                 end
                 request.run
                 request.response
