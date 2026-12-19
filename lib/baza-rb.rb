@@ -355,8 +355,7 @@ class BazaRb
     raise(RuntimeError, 'The ID of the durable is nil') if id.nil?
     raise(RuntimeError, 'The ID of the durable must be an Integer') unless id.is_a?(Integer)
     raise(RuntimeError, 'The ID of the durable must be a positive integer') unless id.positive?
-    raise(RuntimeError, 'The "file" of the durable is nil') if file.nil?
-    raise(RuntimeError, "The file '#{file}' is absent") unless File.exist?(file)
+    checkfile(file)
     raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.is_a?(Integer)
     raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.positive?
     elapsed(@loog, level: Logger::INFO) do
@@ -375,6 +374,7 @@ class BazaRb
     raise(RuntimeError, 'The ID of the durable must be an Integer') unless id.is_a?(Integer)
     raise(RuntimeError, 'The ID of the durable must be a positive integer') unless id.positive?
     raise(RuntimeError, 'The "file" of the durable is nil') if file.nil?
+    raise(RuntimeError, 'The "file" of the durable must be a String') unless file.is_a?(String)
     elapsed(@loog, level: Logger::INFO) do
       download(home.append('durables').append(id), file)
       throw(:"Durable ##{id} loaded #{File.size(file)} bytes from #{@host}")
@@ -390,8 +390,7 @@ class BazaRb
     raise(RuntimeError, 'The ID of the durable is nil') if id.nil?
     raise(RuntimeError, 'The ID of the durable must be an Integer') unless id.is_a?(Integer)
     raise(RuntimeError, 'The ID of the durable must be a positive integer') unless id.positive?
-    raise(RuntimeError, 'The "owner" of the lock is nil') if owner.nil?
-    raise(RuntimeError, 'The "owner" of the lock may not be empty') if owner.empty?
+    checkstr(owner, 'The "owner" of the lock')
     elapsed(@loog, level: Logger::INFO) do
       post(home.append('durables').append(id).append('lock'), { 'owner' => owner })
       throw(:"Durable ##{id} locked at #{@host}")
@@ -407,8 +406,7 @@ class BazaRb
     raise(RuntimeError, 'The ID of the durable is nil') if id.nil?
     raise(RuntimeError, 'The ID of the durable must be an Integer') unless id.is_a?(Integer)
     raise(RuntimeError, 'The ID of the durable must be a positive integer') unless id.positive?
-    raise(RuntimeError, 'The "owner" of the lock is nil') if owner.nil?
-    raise(RuntimeError, 'The "owner" of the lock may not be empty') if owner.empty?
+    checkstr(owner, 'The "owner" of the lock')
     elapsed(@loog, level: Logger::INFO) do
       post(home.append('durables').append(id).append('unlock'), { 'owner' => owner })
       throw(:"Durable ##{id} unlocked at #{@host}")
@@ -457,8 +455,7 @@ class BazaRb
   # @return [Integer] Receipt ID for the transaction
   # @raise [ServerFailure] If the transfer fails
   def transfer(recipient, amount, summary, job: nil, badge: nil)
-    raise(RuntimeError, 'The "recipient" is nil') if recipient.nil?
-    raise(RuntimeError, "The recipient #{recipient.inspect} is not valid") unless recipient.match?(/\A[a-zA-Z0-9-]+\z/)
+    checkrecipient(recipient)
     raise(RuntimeError, 'The "amount" is nil') if amount.nil?
     unless amount.is_a?(Float) || amount.is_a?(BigDecimal)
       raise(RuntimeError, 'The "amount" must be Float or BigDecimal')
@@ -472,6 +469,7 @@ class BazaRb
     end
     amt = decimal(amount)
     id = nil
+    checkbadge(badge)
     body = { 'human' => recipient, 'amount' => amt, 'summary' => summary }
     body['job'] = job unless job.nil?
     body['badge'] = badge unless badge.nil?
@@ -966,6 +964,22 @@ class BazaRb
     value = value.to_s('F')
     value += '0' * (6 - value.split('.').last.length) if amount.is_a?(Float)
     value
+  end
+
+  # Validate the recipient of a transfer.
+  # @param [Object] recipient The GitHub login of the recipient
+  # @raise [RuntimeError] If nil, not a String, or not a valid login
+  def checkrecipient(recipient)
+    raise(RuntimeError, 'The "recipient" is nil') if recipient.nil?
+    raise(RuntimeError, 'The "recipient" must be a String') unless recipient.is_a?(String)
+    raise(RuntimeError, "The recipient #{recipient.inspect} is not valid") unless recipient.match?(/\A[a-zA-Z0-9-]+\z/)
+  end
+
+  # Validate an optional idempotency badge.
+  # @param [Object] badge The badge, or nil when there is none
+  # @raise [RuntimeError] If present and not a String
+  def checkbadge(badge)
+    raise(RuntimeError, 'The "badge" must be a String') if !badge.nil? && !badge.is_a?(String)
   end
 
   # Validate a required non-empty string argument.
