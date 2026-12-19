@@ -501,7 +501,7 @@ class BazaRb
     body['job'] = job unless job.nil?
     body['badge'] = badge unless badge.nil?
     elapsed(@loog, level: Logger::INFO) do
-      id = post(home.append('account').append('transfer'), body).headers['X-Zerocracy-ReceiptId'].to_i
+      id = identifier(post(home.append('account').append('transfer'), body), 'X-Zerocracy-ReceiptId')
       throw(:"Transferred Ƶ#{amt} to @#{recipient} at #{@host}")
     end
     id
@@ -531,15 +531,18 @@ class BazaRb
     amt = decimal(amount)
     id = nil
     elapsed(@loog, level: Logger::INFO) do
-      id = post(
-        home.append('account').append('fee'),
-        {
-          'amount' => amt,
-          'job' => job.to_s,
-          'summary' => summary,
-          'tab' => tab
-        }
-      ).headers['X-Zerocracy-ReceiptId'].to_i
+      id = identifier(
+        post(
+          home.append('account').append('fee'),
+          {
+            'amount' => amt,
+            'job' => job.to_s,
+            'summary' => summary,
+            'tab' => tab
+          }
+        ),
+        'X-Zerocracy-ReceiptId'
+      )
       throw(:"Fee Ƶ#{amt} paid at #{@host}")
     end
     id
