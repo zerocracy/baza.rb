@@ -1652,7 +1652,7 @@ class TestBazaRbEdge < Minitest::Test
 
   def test_download_rejects_range_end_past_total
     WebMock.disable_net_connect!
-    ['bytes 0-5/5', 'bytes 0-9/5'].each do |cr|
+    ['bytes 0-5/5', 'bytes 0-9/5', 'bytes 0-0/0'].each do |cr|
       stub_request(:get, 'https://example.org:443/oob')
         .to_return(status: 206, body: 'x', headers: { 'Content-Range' => cr })
       Dir.mktmpdir do |dir|

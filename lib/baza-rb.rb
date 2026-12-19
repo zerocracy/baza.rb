@@ -891,7 +891,6 @@ class BazaRb
     raise(RuntimeError, "Total size is not valid (#{total.inspect})") unless total.match?(/\A(?:\*|[0-9]+)\z/)
     _b, e = range.split('-', 2)
     raise(RuntimeError, "Range is not valid (#{range.inspect})") if e.nil? || !e.match?(/\A[0-9]+\z/)
-    return true if total == '0'
     raise(RuntimeError, "Range is not valid (#{range.inspect})") if total != '*' && e.to_i >= total.to_i
     total != '*' && e.to_i == total.to_i - 1
   end
