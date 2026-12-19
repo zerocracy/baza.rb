@@ -567,10 +567,13 @@ class BazaRb
     raise(RuntimeError, 'The "why" may not be empty') if why.empty?
     raise(RuntimeError, 'The "job" must be an Integer') unless job.nil? || job.is_a?(Integer)
     raise(RuntimeError, 'The "job" must be positive') unless job.nil? || job.positive?
+    ret =
+      elapsed(@loog, good: "Checked valve #{badge} for #{pname}") do
+        get(home.append('result').add(badge:), [200, 204])
+      end
+    return ret.body if ret.code == 200
+    r = yield
     elapsed(@loog, good: "Entered valve #{badge} to #{pname}") do
-      ret = get(home.append('result').add(badge:), [200, 204])
-      return ret.body if ret.code == 200
-      r = yield
       uri = home.append('valves')
       uri = uri.add(job:) unless job.nil?
       post(uri, { 'badge' => badge, 'pname' => pname, 'result' => r.to_s, 'why' => why })
