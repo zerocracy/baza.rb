@@ -414,6 +414,25 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_empty_metadata_entry_is_rejected
+    WebMock.disable_net_connect!
+    real = BazaRb.new('example.org', 443, '000', compress: false)
+    fake = BazaRb::Fake.new
+    path = 'https://example.org/push/sample'
+    stub_request(:put, path).to_return(status: 200)
+    [real, fake].each do |client|
+      assert_raises(ArgumentError) { client.push('sample', 'data', ['']) }
+      assert_raises(ArgumentError) { client.push('sample', 'data', ['key=value', '']) }
+    end
+    assert_not_requested(:put, path)
+    real.push('sample', 'data', [])
+    stub_request(:put, path).with(headers: { 'X-Zerocracy-Meta' => 'IA==' }).to_return(status: 200)
+    real.push('sample', 'data', [' '])
+    assert_requested(:put, path, times: 2)
+    assert_requested(:put, path, headers: { 'X-Zerocracy-Meta' => 'IA==' }, times: 1)
+    assert_equal(42, fake.push('sample', 'data', []))
+  end
+
   def test_push_meta_uses_strict_encoding
     WebMock.disable_net_connect!
     long = 'a' * 100
