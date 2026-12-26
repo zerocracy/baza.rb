@@ -469,6 +469,27 @@ class TestBazaRbEdge < Minitest::Test
     end
   end
 
+  def test_continues_after_nonempty_streamed_ranges
+    WebMock.disable_net_connect!
+    url = 'https://example.org/durables/42'
+    %w[ab cd].each_with_index do |body, i|
+      offset = 2 * i
+      stub_request(:get, url).with(headers: { 'Range' => "bytes=#{offset}-" }).to_return(
+        status: 206, body:,
+        headers: { 'Transfer-Encoding' => 'chunked', 'Content-Range' => "bytes #{offset}-#{offset + 1}/4" }
+      )
+    end
+    sleeps = []
+    client = BazaRb.new('example.org', 443, '000')
+    client.define_singleton_method(:sleep) { |seconds| sleeps << seconds }
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'snapshot')
+      client.durable_load(42, path)
+      assert_equal('abcd', File.binread(path))
+      assert_empty(sleeps)
+    end
+  end
+
   def test_durable_load_rejects_range_without_hyphen
     WebMock.disable_net_connect!
     Dir.mktmpdir do |dir|
