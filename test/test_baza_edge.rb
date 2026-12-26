@@ -685,6 +685,29 @@ class TestBazaRbEdge < Minitest::Test
     BazaRb.new('example.org', 443, '000', loog: Loog::NULL, compress: false).push('test', 'data', [])
   end
 
+  def test_download_reuses_one_buffer
+    chunks = ["\x00\xFF".b, "\x80\x01".b, "\xFE\x00".b]
+    buffers = []
+    stream =
+      lambda do |request|
+        response = Typhoeus::Response.new(code: 200, total_time: 0.01)
+        append = request.on_body.fetch(0)
+        chunks.each { |chunk| buffers << append.call(chunk, response) }
+        request.finish(response)
+        false
+      end
+    Typhoeus.before.unshift(stream)
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'payload')
+      fake_baza.durable_load(42, file)
+      assert_equal(chunks.join, File.binread(file))
+      assert_equal(chunks.size, buffers.size)
+      buffers.drop(1).each { |buffer| assert_same(buffers.first, buffer) }
+    end
+  ensure
+    Typhoeus.before.delete(stream)
+  end
+
   def test_download_retries_on_busy_server
     WebMock.disable_net_connect!
     Dir.mktmpdir do |dir|
