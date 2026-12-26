@@ -541,6 +541,20 @@ class TestBazaRbEdge < Minitest::Test
     with_plain({})
   end
 
+  def test_unzip_preserves_binary_payloads
+    external = Encoding.default_external
+    internal = Encoding.default_internal
+    bytes = ("résumé\x00".b * 900) + "\xff\n".b
+    Encoding.default_external = Encoding::ISO_8859_1
+    Encoding.default_internal = Encoding::UTF_16LE
+    actual = fake_baza.unzip(Zlib.gzip(bytes))
+    assert_equal(bytes, actual)
+    assert_equal(Encoding::BINARY, actual.encoding)
+  ensure
+    Encoding.default_external = external
+    Encoding.default_internal = internal
+  end
+
   def test_durable_load_with_other_encoding
     with_plain('Content-Encoding' => 'br')
   end
