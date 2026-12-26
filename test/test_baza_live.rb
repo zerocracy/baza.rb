@@ -103,14 +103,17 @@ class TestBazaLive < Minitest::Test
       assert_equal(id, LIVE.durable_find(pname, File.basename(file)))
       owner = fake_name
       LIVE.durable_lock(id, owner)
-      LIVE.durable_load(id, file)
-      assert_equal(before, File.binread(file).force_encoding('UTF-8'))
-      after = 'привет, друг!'
-      File.binwrite(file, after)
-      LIVE.durable_save(id, file)
-      LIVE.durable_load(id, file)
-      assert_equal(after, File.binread(file).force_encoding('UTF-8'))
-      LIVE.durable_unlock(id, owner)
+      begin
+        LIVE.durable_load(id, file)
+        assert_equal(before, File.binread(file).force_encoding('UTF-8'))
+        after = 'привет, друг!'
+        File.binwrite(file, after)
+        LIVE.durable_save(id, file)
+        LIVE.durable_load(id, file)
+        assert_equal(after, File.binread(file).force_encoding('UTF-8'))
+      ensure
+        LIVE.durable_unlock(id, owner)
+      end
     end
   end
 
