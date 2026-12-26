@@ -537,6 +537,11 @@ class TestBazaRbEdge < Minitest::Test
     with_gzip('gzip')
   end
 
+  def test_durable_load_decodes_gzip_alias
+    with_gzip('x-gzip')
+    with_gzip('X-GZip')
+  end
+
   def test_durable_load_without_encoding
     with_plain({})
   end
