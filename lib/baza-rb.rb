@@ -70,8 +70,8 @@ class BazaRb
     @token = token
     @timeout = timeout
     @loog = loog
-    @retries = retries
-    @pause = Float(ENV.fetch('BAZA_BACKOFF', pause))
+    @retries = checkretries(retries)
+    @pause = checkpause(pause)
     @compress = compress
     @mutex = Mutex.new
   end
@@ -982,6 +982,35 @@ class BazaRb
       end
       throw(:"Uploaded #{sent} bytes to #{uri}#{" in #{chunk + 1} chunks" if chunk.positive?}")
     end
+  end
+
+  # Validate retry count configuration.
+  #
+  # @param [Object] retries Number of retries
+  # @return [Integer] Validated non-negative retry count
+  # @raise [RuntimeError] If not a non-negative Integer
+  def checkretries(retries)
+    raise(RuntimeError, 'The "retries" must be a non-negative Integer') unless retries.is_a?(Integer) && retries >= 0
+    retries
+  end
+
+  # Parse and validate backoff pause factor.
+  #
+  # @param [Object] pause Default pause factor when BAZA_BACKOFF is unset
+  # @return [Float] Validated non-negative pause factor
+  # @raise [RuntimeError] If BAZA_BACKOFF or pause is not a non-negative finite number
+  def checkpause(pause)
+    raw = ENV.fetch('BAZA_BACKOFF', pause)
+    val =
+      if raw.is_a?(Integer) || raw.is_a?(Float)
+        raw.to_f
+      elsif raw.is_a?(String) && raw.match?(/\A[0-9]+(?:\.[0-9]+)?\z/)
+        Float(raw)
+      else
+        raise(RuntimeError, "Invalid pause value: #{raw.inspect}")
+      end
+    raise(RuntimeError, "Invalid pause value: #{raw.inspect}") if !val.finite? || val.negative?
+    val
   end
 
   # Format a positive payment amount without rounding it up.
