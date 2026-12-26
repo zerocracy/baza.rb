@@ -1117,6 +1117,15 @@ class TestBazaRbEdge < Minitest::Test
     refute_path_exists(seen)
   end
 
+  def test_transfer_raises_when_amount_is_not_float
+    [1, '1.0'].each do |amount|
+      assert_equal(
+        'The "amount" must be Float or BigDecimal',
+        assert_raises(RuntimeError) { fake_baza.transfer('jeff', amount, 'pay') }.message
+      )
+    end
+  end
+
   def test_transfer_raises_when_amount_is_not_positive
     [0.0, -1.0, -0.000001].each do |amount|
       assert_equal(
