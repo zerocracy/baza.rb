@@ -941,6 +941,32 @@ class TestBazaRbEdge < Minitest::Test
     end
   end
 
+  def test_download_pins_first_bytes_after_empty_range
+    WebMock.disable_net_connect!
+    url = 'https://example.org/durables/42'
+    stub_request(:get, url).with { |req| req.headers['Range'] == 'bytes=0-' && !req.headers.key?('If-Range') }
+      .to_return(
+        { status: 206, headers: { 'Content-Range' => 'bytes 0-0/*' }, body: '' },
+        { status: 206, headers: { 'Content-Range' => 'bytes 0-2/6', 'ETag' => '"v1"' }, body: 'ABC' }
+      )
+    stub_request(:get, url).with(headers: { 'Range' => 'bytes=3-' })
+      .to_return(status: 206, headers: { 'Content-Range' => 'bytes 3-5/6', 'ETag' => '"v2"' }, body: 'XYZ')
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'durable')
+      assert_includes(assert_raises(RuntimeError) { fake_baza.durable_load(42, file) }.message, 'ETag')
+      assert_equal('ABC', File.binread(file))
+      assert_requested(:get, url, headers: { 'Range' => 'bytes=3-', 'If-Range' => '"v1"' })
+    end
+  end
+
+  def test_download_rejects_conflicting_weak_etags
+    tail = { status: 206, headers: { 'Content-Range' => 'bytes 3-5/6', 'ETag' => 'W/"v2"' }, body: 'XYZ' }
+    with_ranges('W/"v1"', tail, validator: nil) do |file|
+      assert_includes(assert_raises(RuntimeError) { fake_baza.durable_load(42, file) }.message, 'ETag')
+      assert_equal('ABC', File.binread(file))
+    end
+  end
+
   def test_download_skips_weak_etag_for_if_range
     tail = { status: 206, headers: { 'Content-Range' => 'bytes 3-5/6' }, body: 'DEF' }
     with_ranges('W/"old"', tail, validator: nil) do |file|

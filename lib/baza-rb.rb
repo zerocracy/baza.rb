@@ -780,13 +780,13 @@ class BazaRb
     end
   end
 
-  # Use only the first partial response's strong validator for continuation requests.
-  def validator(code, rheaders, chunk, pinned)
-    return unless code == 206
-    tag = rheaders['ETag']
-    raise(RuntimeError, 'The ETag changed during the ranged download') if pinned && tag && tag != pinned
-    return pinned unless chunk.zero?
-    tag if tag.is_a?(String) && tag.b.match?(/\A"[\x21\x23-\x7e\x80-\xff]*"\z/n)
+  # Compare even weak validators, but only send a strong one from the first bytes.
+  def validator(response, file, bytes, seen, pinned)
+    return [seen, pinned] unless response.code == 206 && bytes.positive?
+    tag = (response.headers || {})['ETag']
+    raise(RuntimeError, 'The ETag changed during the ranged download') if seen && tag && tag != seen
+    pinned = tag if File.empty?(file) && tag.is_a?(String) && tag.b.match?(/\A"[\x21\x23-\x7e\x80-\xff]*"\z/n)
+    [seen || tag, pinned]
   end
 
   # Download file via GET, using range requests for large files.
@@ -800,6 +800,7 @@ class BazaRb
     FileUtils.touch(file)
     chunk = 0
     etag = nil
+    seen = nil
     blanks = [204, 302]
     modes = { 200 => 'wb', 206 => 'ab' }
     elapsed(@loog, level: Logger::INFO) do
@@ -844,7 +845,6 @@ class BazaRb
           sleep(2)
           next
         end
-        etag = validator(ret.code, rheaders, chunk, etag)
         if gzipped
           begin
             slice = unzip(slice)
@@ -853,6 +853,7 @@ class BazaRb
             raise(BazaRb::BadCompression, "#{msg.compact.join(', ')} (#{e.message})")
           end
         end
+        seen, etag = validator(ret, file, slice.bytesize, seen, etag)
         File.open(file, modes.fetch(ret.code)) do |f|
           msg << "added to existing #{File.size(file)} bytes"
           f.write(slice)
