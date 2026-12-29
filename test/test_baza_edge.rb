@@ -525,6 +525,32 @@ class TestBazaRbEdge < Minitest::Test
     end
   end
 
+  def test_pull_decodes_each_gzip_layer
+    payload = "report\x00\xFF".b
+    ['gzip, GZip', %w[gzip gzip]].each do |coding|
+      stub_request(:get, 'https://example.org/pull/41.fb').to_return(
+        body: Zlib.gzip(Zlib.gzip(payload)), headers: { 'Content-Encoding' => coding }
+      )
+      assert_equal(payload, fake_baza.pull(41))
+    end
+  end
+
+  def test_durable_load_ignores_empty_codings
+    with_gzip(', gzip, ')
+  end
+
+  def test_pull_reports_an_invalid_inner_layer
+    stub_request(:get, 'https://example.org/pull/41.fb').to_return(
+      body: Zlib.gzip('not gzip'), headers: { 'Content-Encoding' => 'gzip,gzip' }
+    )
+    assert_raises(BazaRb::BadCompression) { fake_baza.pull(41) }
+  end
+
+  def test_leaves_mixed_codings_intact
+    with_plain('Content-Encoding' => 'br, gzip')
+    with_plain('Content-Encoding' => 'gzip, br')
+  end
+
   def test_durable_load_decodes_uppercase_gzip
     with_gzip('GZIP')
   end

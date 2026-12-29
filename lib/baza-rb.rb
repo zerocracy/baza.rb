@@ -849,11 +849,11 @@ class BazaRb
             )
           end
         rheaders = ret.headers || {}
-        gzipped = rheaders['Content-Encoding']&.casecmp?('gzip')
+        layers = gzipcount(rheaders['Content-Encoding'])
         msg = [
           "GET #{uri.to_uri.path} #{ret.code}",
           "#{slice.bytesize} bytes",
-          ('in gzip' if gzipped),
+          ('in gzip' if layers.positive?),
           ("ranged as #{rheaders['Content-Range'].inspect}" if rheaders['Content-Range'])
         ]
         uri = rehost(ret, uri)
@@ -861,9 +861,9 @@ class BazaRb
           sleep(2)
           next
         end
-        if gzipped
+        if layers.positive?
           begin
-            slice = unzip(slice)
+            layers.times { slice = unzip(slice) }
             msg << "unzipped to #{slice.bytesize} bytes"
           rescue BazaRb::BadCompression => e
             raise(BazaRb::BadCompression, "#{msg.compact.join(', ')} (#{e.message})")
@@ -887,6 +887,12 @@ class BazaRb
       end
       throw(:"Downloaded #{File.size(file)} bytes in #{chunk + 1} chunks from #{uri}")
     end
+  end
+
+  # Each occurrence represents another encoding of the previous layer (RFC 9110, section 8.4).
+  def gzipcount(header)
+    codings = Array(header).flat_map { |field| field.split(',') }.map!(&:strip).reject(&:empty?)
+    codings.all? { |coding| coding.casecmp?('gzip') } ? codings.size : 0
   end
 
   def crange(headers)
