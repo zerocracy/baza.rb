@@ -75,6 +75,57 @@ class TestBazaRb < Minitest::Test
     end
   end
 
+  def test_whoami_rejects_empty_body
+    stub_request(:get, 'http://127.0.0.1:8080/whoami')
+      .to_return(status: 200, body: '', headers: { 'Content-Type' => 'text/plain' })
+    assert_includes(
+      assert_raises(StandardError) { client(8080, pause: 0).whoami }.message,
+      "Invalid login received: ''"
+    )
+  end
+
+  def test_whoami_rejects_malformed_login
+    stub_request(:get, 'http://127.0.0.1:8080/whoami')
+      .to_return(status: 200, body: 'BAD LOGIN!', headers: { 'Content-Type' => 'text/plain' })
+    assert_includes(
+      assert_raises(StandardError) { client(8080, pause: 0).whoami }.message,
+      "Invalid login received: 'BAD LOGIN!'"
+    )
+  end
+
+  def test_whoami_rejects_login_with_spaces
+    stub_request(:get, 'http://127.0.0.1:8080/whoami')
+      .to_return(status: 200, body: 'jeff lebowski', headers: { 'Content-Type' => 'text/plain' })
+    assert_includes(
+      assert_raises(StandardError) { client(8080, pause: 0).whoami }.message,
+      "Invalid login received: 'jeff lebowski'"
+    )
+  end
+
+  def test_whoami_rejects_login_with_symbols
+    stub_request(:get, 'http://127.0.0.1:8080/whoami')
+      .to_return(status: 200, body: 'jeff@zerocracy', headers: { 'Content-Type' => 'text/plain' })
+    assert_includes(
+      assert_raises(StandardError) { client(8080, pause: 0).whoami }.message,
+      "Invalid login received: 'jeff@zerocracy'"
+    )
+  end
+
+  def test_whoami_rejects_login_with_newlines
+    stub_request(:get, 'http://127.0.0.1:8080/whoami')
+      .to_return(status: 200, body: "jeff\nlebowski", headers: { 'Content-Type' => 'text/plain' })
+    assert_includes(
+      assert_raises(StandardError) { client(8080, pause: 0).whoami }.message,
+      "Invalid login received: 'jeff\nlebowski'"
+    )
+  end
+
+  def test_whoami_with_exclamation_mark
+    stub_request(:get, 'http://127.0.0.1:8080/whoami')
+      .to_return(status: 200, body: '!tester', headers: { 'Content-Type' => 'text/plain' })
+    assert_equal('!tester', client(8080, pause: 0).whoami)
+  end
+
   def test_reads_balance
     interaction
       .given('user is authenticated')
@@ -400,6 +451,45 @@ class TestBazaRb < Minitest::Test
     execute do |server|
       assert(client(server.port).name_exists?('pact74'))
     end
+  end
+
+  def test_name_exists_returns_true_when_yes
+    stub_request(:get, 'http://127.0.0.1:8080/exists/foo')
+      .to_return(status: 200, body: 'yes', headers: { 'Content-Type' => 'text/plain' })
+    assert(client(8080).name_exists?('foo'))
+  end
+
+  def test_name_exists_returns_false_when_no
+    stub_request(:get, 'http://127.0.0.1:8080/exists/bar')
+      .to_return(status: 200, body: 'no', headers: { 'Content-Type' => 'text/plain' })
+    refute(client(8080).name_exists?('bar'))
+  end
+
+  def test_name_exists_raises_on_empty_body
+    stub_request(:get, 'http://127.0.0.1:8080/exists/empty')
+      .to_return(status: 200, body: '', headers: { 'Content-Type' => 'text/plain' })
+    assert_equal(
+      "Invalid response body from /exists/empty: ''",
+      assert_raises(RuntimeError) { client(8080).name_exists?('empty') }.message
+    )
+  end
+
+  def test_name_exists_raises_on_html_error
+    stub_request(:get, 'http://127.0.0.1:8080/exists/broken')
+      .to_return(status: 200, body: '<html>500 Internal Error</html>', headers: { 'Content-Type' => 'text/html' })
+    assert_equal(
+      "Invalid response body from /exists/broken: '<html>500 Internal Error</html>'",
+      assert_raises(RuntimeError) { client(8080).name_exists?('broken') }.message
+    )
+  end
+
+  def test_name_exists_raises_on_unexpected_response
+    stub_request(:get, 'http://127.0.0.1:8080/exists/unexpected')
+      .to_return(status: 200, body: 'unexpected response', headers: { 'Content-Type' => 'text/plain' })
+    assert_equal(
+      "Invalid response body from /exists/unexpected: 'unexpected response'",
+      assert_raises(RuntimeError) { client(8080).name_exists?('unexpected') }.message
+    )
   end
 
   def test_checks_job_exit_code
@@ -750,6 +840,56 @@ class TestBazaRb < Minitest::Test
       .will_respond_with(status: 404)
     execute do |server|
       assert_nil(client(server.port).durable_find('pact11', 'bar.txt'))
+    end
+  end
+
+  def test_pause_preserves_fractional_value
+    baza = BazaRb.new('127.0.0.1', 8080, 'test-token', pause: 0.5)
+    assert_in_delta(1.0, baza.__send__(:backoff, 1))
+    assert_in_delta(2.0, baza.__send__(:backoff, 2))
+    assert_in_delta(4.0, baza.__send__(:backoff, 3))
+    refute_equal(0, baza.__send__(:backoff, 1))
+  end
+
+  def test_backoff_calculates_fractional_delay
+    baza = BazaRb.new('127.0.0.1', 8080, 'test-token', pause: 0.25)
+    assert_in_delta(0.25, baza.__send__(:backoff, 0))
+    assert_in_delta(0.5, baza.__send__(:backoff, 1))
+    assert_in_delta(1.0, baza.__send__(:backoff, 2))
+  end
+
+  def test_pause_from_env_variable
+    before = ENV.fetch('BAZA_BACKOFF', nil)
+    ENV['BAZA_BACKOFF'] = '0.5'
+    baza = BazaRb.new('127.0.0.1', 8080, 'test-token')
+    assert_in_delta(1.0, baza.__send__(:backoff, 1))
+    assert_in_delta(2.0, baza.__send__(:backoff, 2))
+  ensure
+    if before.nil?
+      ENV.delete('BAZA_BACKOFF')
+    else
+      ENV['BAZA_BACKOFF'] = before
+    end
+  end
+
+  def test_backoff_with_integer_pause
+    baza = BazaRb.new('127.0.0.1', 8080, 'test-token', pause: 2)
+    assert_in_delta(4.0, baza.__send__(:backoff, 1))
+    assert_in_delta(8.0, baza.__send__(:backoff, 2))
+  end
+
+  def test_pause_in_request
+    interaction
+      .given('user is authenticated')
+      .upon_receiving('a whoami request with fractional pause')
+      .with_request(method: 'GET', path: '/whoami')
+      .will_respond_with(
+        status: 200,
+        body: match_regex(/^[a-z0-9-]+$/, 'jeff'),
+        headers: { 'Content-Type' => 'text/plain' }
+      )
+    execute do |server|
+      assert_equal('jeff', client(server.port, pause: 0.5).whoami)
     end
   end
 
