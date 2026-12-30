@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'factbase'
+require 'fileutils'
 require_relative '../baza-rb'
 require_relative 'version'
 
@@ -37,7 +38,7 @@ class BazaRb::Fake
   # @param [Integer] chunk_size Size of each chunk in bytes (accepted for signature parity with BazaRb#push)
   # @return [Integer] Always returns 42 as the fake job ID
   # @raise [ArgumentError] If any metadata item is not a String
-  def push(name, data, meta, chunk_size: BazaRb::DEFAULT_CHUNK_SIZE) # rubocop:disable Lint/UnusedMethodArgument
+  def push(name, data, meta, chunk_size: BazaRb::DEFAULT_CHUNK_SIZE)
     checkname(name, 'The "name" of the job')
     raise(RuntimeError, 'The "data" of the job is nil') if data.nil?
     raise(RuntimeError, 'The data must be non-empty') if data.empty?
@@ -45,6 +46,7 @@ class BazaRb::Fake
     meta.each_with_index do |item, index|
       raise(ArgumentError, "The \"meta\" item at index #{index} must be a String") unless item.is_a?(String)
     end
+    checkchunk(chunk_size)
     42
   end
 
@@ -157,9 +159,10 @@ class BazaRb::Fake
   # @param [Integer] id The ID of the durable
   # @param [String] file The file to upload
   # @param [Integer] chunk_size Size of each chunk in bytes (accepted for signature parity with BazaRb#durable_save)
-  def durable_save(id, file, chunk_size: BazaRb::DEFAULT_CHUNK_SIZE) # rubocop:disable Lint/UnusedMethodArgument
+  def durable_save(id, file, chunk_size: BazaRb::DEFAULT_CHUNK_SIZE)
     checkid(id)
     checkfile(file)
+    checkchunk(chunk_size)
   end
 
   # Load a single durable from server to local file.
@@ -169,6 +172,7 @@ class BazaRb::Fake
   def durable_load(id, file)
     checkid(id)
     raise(RuntimeError, 'The "file" of the durable is nil') if file.nil?
+    FileUtils.mkdir_p(File.dirname(file))
     File.write(file, '')
   end
 
@@ -217,6 +221,7 @@ class BazaRb::Fake
     raise(RuntimeError, "The summary #{summary.inspect} is empty") if summary.empty?
     checkid(job) unless job.nil?
     raise(RuntimeError, 'The "badge" must be a String') if !badge.nil? && !badge.is_a?(String)
+    raise(RuntimeError, 'The "amount" must be positive') if BigDecimal(amount.to_s) < BigDecimal('0.000001')
     42
   end
 
@@ -240,6 +245,7 @@ class BazaRb::Fake
     raise(RuntimeError, 'The "job" must be positive') unless job.positive?
     raise(RuntimeError, 'The "summary" is nil') if summary.nil?
     raise(RuntimeError, "The summary #{summary.inspect} is empty") if summary.empty?
+    raise(RuntimeError, 'The "amount" must be positive') if BigDecimal(amount.to_s) < BigDecimal('0.000001')
     42
   end
 
@@ -267,6 +273,11 @@ class BazaRb::Fake
   end
 
   private
+
+  def checkchunk(chunk_size)
+    raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.is_a?(Integer)
+    raise(RuntimeError, 'The "chunk_size" must be a positive Integer') unless chunk_size.positive?
+  end
 
   def checkname(name, label)
     raise(RuntimeError, "#{label} is nil") if name.nil?
