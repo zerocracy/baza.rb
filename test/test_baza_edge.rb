@@ -586,6 +586,29 @@ class TestBazaRbEdge < Minitest::Test
     assert_kind_of(Zlib::GzipFile::Error, err.cause)
   end
 
+  def test_push_sends_a_gzip_stream_for_each_chunk
+    WebMock.disable_net_connect!
+    endpoint = 'https://example.org:443/push/chunks'
+    chunks = []
+    stub_request(:put, endpoint).to_return do |request|
+      chunks << [request.headers.dup, request.body.dup]
+      { status: 200, body: 'OK' }
+    end
+    first = ('x' * 64).b
+    last = "\x00\xFF".b
+    data = first + last
+    fake_baza.push('chunks', data, ['build'], chunk_size: first.bytesize)
+    assert_requested(:put, endpoint, times: 3)
+    assert_equal(%w[0 1 2], chunks.map { |headers, _| headers['X-Zerocracy-Chunk'] })
+    decoded = chunks.map { |headers, body| decode(headers, body) }
+    assert_equal(first, decoded.first)
+    assert_equal(last, decoded[1])
+    assert_empty(decoded.last)
+    assert_equal(data, decoded.join)
+    assert_operator(chunks.first.last.bytesize, :<, decoded.first.bytesize)
+    assert_operator(chunks[1].last.bytesize, :>, decoded[1].bytesize)
+  end
+
   def test_unzip_valid_gzip_roundtrip
     original = 'hello world, this is a test string for compression'
     io = StringIO.new
@@ -1703,6 +1726,15 @@ class TestBazaRbEdge < Minitest::Test
       assert(t.join(1))
     end
     req
+  end
+
+  def decode(headers, body)
+    assert_equal('gzip', headers['Content-Encoding'])
+    assert_equal('application/octet-stream', headers['Content-Type'])
+    assert_equal(Base64.strict_encode64('build'), headers['X-Zerocracy-Meta'])
+    assert_equal(body.bytesize.to_s, headers['Content-Length'])
+    refute_empty(body)
+    Zlib::GzipReader.zcat(StringIO.new(body))
   end
 
   def fake_baza(compress: true)
