@@ -133,7 +133,11 @@ class TestBazaRbEdge < Minitest::Test
 
   def test_durable_place_binary_form
     host = '127.0.0.1'
-    server = WEBrick::HTTPServer.new(BindAddress: host, Port: 0, AccessLog: [], Logger: WEBrick::Log.new(File::NULL))
+    ready = Queue.new
+    server = WEBrick::HTTPServer.new(
+      StartCallback: proc { ready << true }, BindAddress: host, Port: 0,
+      AccessLog: [], Logger: WEBrick::Log.new(File::NULL)
+    )
     server.mount_proc('/csrf') { |_, res| res.body = 'form-token' }
     fields = nil
     server.mount_proc('/durable-place') do |req, res|
@@ -143,15 +147,14 @@ class TestBazaRbEdge < Minitest::Test
     end
     thread = Thread.new { server.start }
     begin
+      raise(RuntimeError, 'WEBrick did not start') unless ready.pop(timeout: 3)
+      client = BazaRb.new(host, server.config[:Port], '0000', ssl: false, timeout: 2, retries: 0)
       bytes = (0..255).to_a.pack('C*') * 4
       Dir.mktmpdir do |dir|
         file = File.join(dir, 'archive.bin')
         File.binwrite(file, bytes)
         WebMock.disable_net_connect!(allow_localhost: true) do
-          assert_equal(
-            517,
-            BazaRb.new(host, server.config[:Port], '0000', ssl: false, loog: Loog::NULL).durable_place('batch-8', file)
-          )
+          assert_equal(517, client.durable_place('batch-8', file))
         end
       end
       assert_equal('form-token', fields['_csrf'])
@@ -160,8 +163,12 @@ class TestBazaRbEdge < Minitest::Test
       assert_equal('archive.bin', fields['zip'].filename)
       assert_equal(bytes, fields['zip'].b)
     ensure
-      server.shutdown
-      assert(thread.join(5))
+      begin
+        server.shutdown
+        thread.kill.join unless thread.join(3)
+      ensure
+        server.listeners.each(&:close)
+      end
     end
   end
 
