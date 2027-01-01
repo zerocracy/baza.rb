@@ -1298,6 +1298,36 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_roundtrips_compressed_chunks
+    WebMock.disable_net_connect!
+    chunks = []
+    stub_request(:put, 'https://example.org/durables/42').to_return do |request|
+      chunks << [
+        request.headers.fetch('X-Zerocracy-Chunk'),
+        request.headers['Content-Encoding'],
+        request.headers.fetch('Content-Length'),
+        request.body
+      ]
+      { status: 200 }
+    end
+    payload = "A\x00B\xFF\x80C\x01".b
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'archive.bin')
+      File.binwrite(path, payload)
+      fake_baza(compress: true).durable_save(42, path, chunk_size: 3)
+    end
+    assert_equal(%w[0 1 2 3], chunks.map(&:first))
+    parts =
+      chunks.map do |number, coding, length, body|
+        assert_equal('gzip', coding, "Encoding of chunk #{number}")
+        assert_equal(body.bytesize.to_s, length, "Wire length of chunk #{number}")
+        Zlib.gunzip(body)
+      end
+    assert_equal([3, 3, 1, 0], parts.map(&:bytesize))
+    assert_empty(parts.last)
+    assert_equal(payload, parts.join)
+  end
+
   def test_upload_switches_host_mid_chunks
     WebMock.disable_net_connect!
     Dir.mktmpdir do |dir|
