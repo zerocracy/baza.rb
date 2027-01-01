@@ -116,6 +116,14 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_balance_rejects_ruby_numeric_literals
+    WebMock.disable_net_connect!
+    %w[0x10 1_000 0x1.8p2].each do |body|
+      stub_request(:get, 'https://example.org:443/account/balance').to_return(body:)
+      assert_raises(RuntimeError, "accepted a non-decimal balance #{body.inspect}") { fake_baza.balance }
+    end
+  end
+
   def test_balance_accepts_numeric_responses
     WebMock.disable_net_connect!
     [
