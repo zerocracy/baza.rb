@@ -495,6 +495,7 @@ class BazaRb
       raise(RuntimeError, 'The ID must be an Integer') unless job.is_a?(Integer)
       raise(RuntimeError, 'The ID must be positive') unless job.positive?
     end
+    checkbadge(badge)
     amt = decimal(amount)
     id = nil
     body = { 'human' => recipient, 'amount' => amt, 'summary' => summary }
@@ -607,6 +608,15 @@ class BazaRb
       raise(RuntimeError, "Invalid #{header} response header: expected a positive decimal ID")
     end
     Integer(value, 10)
+  end
+
+  # Validate the optional transfer badge type.
+  #
+  # @param [String, nil] badge Optional idempotency key
+  # @return [void]
+  # @raise [RuntimeError] If badge is not a String
+  def checkbadge(badge)
+    raise(RuntimeError, 'The "badge" must be a String') if !badge.nil? && !badge.is_a?(String)
   end
 
   # Calculate exponential backoff in seconds for a given attempt number.
