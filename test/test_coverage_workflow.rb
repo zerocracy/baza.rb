@@ -20,7 +20,7 @@ class TestCoverageWorkflow < Minitest::Test
   end
 
   def test_does_not_swallow_upload_errors
-    assert(upload['with']['fail_ci_if_error'], 'a failed upload still leaves the check green')
+    assert_equal('true', upload['with']['fail_ci_if_error'].to_s, 'a failed upload still leaves the check green')
   end
 
   def test_takes_the_token_from_the_secret
