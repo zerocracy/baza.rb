@@ -32,6 +32,33 @@ class TestRangeFallback < Minitest::Test
     end
   end
 
+  def test_downloads_an_empty_durable
+    stub_request(:get, 'https://example.org/durables/42')
+      .with(headers: { 'Range' => 'bytes=0-' })
+      .to_return(status: 416, body: 'Range Not Satisfiable', headers: { 'Content-Range' => 'bytes */0' })
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'empty')
+      client.durable_load(42, file)
+      assert_equal(''.b, File.binread(file))
+    end
+  end
+
+  def test_rejects_other_unsatisfied_ranges
+    [nil, 'bytes */8', 'bytes 0-0/0'].each do |range|
+      stub_request(:get, 'https://example.org/durables/42')
+        .to_return(status: 416, headers: range ? { 'Content-Range' => range } : {})
+      Dir.mktmpdir do |dir|
+        assert_raises(BazaRb::ServerFailure) { client.durable_load(42, File.join(dir, 'file')) }
+      end
+    end
+    with_partial do |file|
+      stub_request(:get, 'https://example.org/durables/42')
+        .with(headers: { 'Range' => 'bytes=4-' })
+        .to_return(status: 416, headers: { 'Content-Range' => 'bytes */0' })
+      assert_raises(BazaRb::ServerFailure) { client.durable_load(42, file) }
+    end
+  end
+
   private
 
   def client
