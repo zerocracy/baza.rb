@@ -945,6 +945,7 @@ class BazaRb
     chunk = 0
     frontier = 0
     sent = 0
+    count = 0
     rewinds = 0
     elapsed(@loog, level: Logger::INFO) do
       loop do
@@ -984,10 +985,10 @@ class BazaRb
             "restarting from chunk ##{target} (rewind no.#{rewinds})"
           )
           chunk = target
-          sent = 0
           next
         end
         uri = rehost(ret, uri)
+        count += 1
         sent += params[:body].bytesize
         @loog.debug(
           [
@@ -1001,7 +1002,7 @@ class BazaRb
         break if total <= chunk_size
         chunk += 1
       end
-      throw(:"Uploaded #{sent} bytes to #{uri}#{" in #{chunk + 1} chunks" if chunk.positive?}")
+      throw(:"Uploaded #{total} bytes to #{uri} (#{sent} body bytes in #{count} successful PUT#{'s' if count > 1})")
     end
   end
 
