@@ -1247,6 +1247,36 @@ class TestBazaRbEdge < Minitest::Test
     end
   end
 
+  def test_reads_the_first_two_jobs_by_id
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://example.org/pull/1.fb').to_return(body: 'facts from one')
+    stub_request(:get, 'https://example.org/pull/2.fb').to_return(body: 'facts from two')
+    stub_request(:get, 'https://example.org/stdout/1.txt').to_return(body: 'old log')
+    stub_request(:get, 'https://example.org/stdout/2.txt').to_return(body: 'new log')
+    stub_request(:get, 'https://example.org/exit/1.txt').to_return(body: '1')
+    stub_request(:get, 'https://example.org/exit/2.txt').to_return(body: '0')
+    client = fake_baza(compress: false)
+    assert_equal('facts from one', client.pull(1))
+    assert_equal('new log', client.stdout(2))
+    assert_equal(1, client.exit_code(1))
+    assert_equal('facts from two', client.pull(2))
+    assert_equal('old log', client.stdout(1))
+    assert_equal(0, client.exit_code(2))
+  end
+
+  def test_checks_the_requested_job
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://example.org/finished/1').to_return(body: 'yes')
+    stub_request(:get, 'https://example.org/finished/2').to_return(body: 'started now')
+    stub_request(:get, 'https://example.org/jobs/1/verified.txt').to_return(body: 'done')
+    stub_request(:get, 'https://example.org/jobs/2/verified.txt').to_return(body: '')
+    client = fake_baza
+    assert(client.finished?(1))
+    assert_empty(client.verified(2))
+    refute(client.finished?(2))
+    assert_equal('done', client.verified(1))
+  end
+
   def test_pull_raises_when_id_is_not_integer
     assert_equal('The ID of the job must be an Integer', assert_raises(RuntimeError) { fake_baza.pull(42.5) }.message)
   end
