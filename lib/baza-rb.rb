@@ -495,6 +495,7 @@ class BazaRb
       raise(RuntimeError, 'The ID must be an Integer') unless job.is_a?(Integer)
       raise(RuntimeError, 'The ID must be positive') unless job.positive?
     end
+    checkbadge(badge)
     amt = decimal(amount)
     id = nil
     body = { 'human' => recipient, 'amount' => amt, 'summary' => summary }
@@ -982,6 +983,17 @@ class BazaRb
       end
       throw(:"Uploaded #{sent} bytes to #{uri}#{" in #{chunk + 1} chunks" if chunk.positive?}")
     end
+  end
+
+  # Validate an optional payment idempotency badge.
+  #
+  # @param [String, nil] badge The badge string to validate, or nil when there is none
+  # @raise [RuntimeError] If not a String, empty, or containing line breaks
+  def checkbadge(badge)
+    return if badge.nil?
+    raise(RuntimeError, 'The "badge" must be a String') unless badge.is_a?(String)
+    raise(RuntimeError, 'The "badge" may not be empty') if badge.empty?
+    raise(RuntimeError, "The badge #{badge.inspect} is not valid") unless badge.match?(/\A.+\z/)
   end
 
   # Format a positive payment amount without rounding it up.
