@@ -63,7 +63,7 @@ module Pact
           end.join('&')
         end
 
-        def write(part, headers, body, type)
+        def write(part, headers, body, type, opaque:)
           if type.include?('x-www-form-urlencoded')
             PactFfi.with_body(@pact_interaction, part, type, urlencode(body))
           elsif body.is_a?(String) && body.encoding == Encoding::ASCII_8BIT
@@ -77,7 +77,13 @@ module Pact
                 'body' => {
                   '$' => {
                     'combine' => 'AND',
-                    'matchers' => [{ 'match' => 'contentType', 'value' => bin }]
+                    'matchers' => [
+                      if opaque
+                        { 'match' => 'type' }
+                      else
+                        { 'match' => 'contentType', 'value' => bin }
+                      end
+                    ]
                   }
                 }
               )
@@ -94,7 +100,7 @@ module Pact
 
         public
 
-        def with_request(method: nil, path: nil, query: {}, headers: {}, body: nil)
+        def with_request(method: nil, path: nil, query: {}, headers: {}, body: nil, opaque: false)
           part = PactFfi::FfiInteractionPart['INTERACTION_PART_REQUEST']
           PactFfi.with_request(@pact_interaction, method.to_s, format_value(path))
           if query.is_a?(Array)
@@ -114,7 +120,7 @@ module Pact
             PactFfi.with_header_v2(@pact_interaction, part, key.to_s, 0, format_value(val))
           end
           return self unless body
-          write(part, headers, body, headers['Content-Type'] || headers['content-type'] || 'application/json')
+          write(part, headers, body, headers['Content-Type'] || headers['content-type'] || 'application/json', opaque:)
           self
         end
 
