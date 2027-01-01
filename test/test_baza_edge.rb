@@ -266,6 +266,17 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_http_fixture_releases_the_port_on_failure
+    port = nil
+    assert_raises(RuntimeError) do
+      with_http(200, 'yes') do |baza|
+        port = baza.__send__(:home).to_uri.port
+        raise(RuntimeError, 'before the request')
+      end
+    end
+    TCPServer.open('127.0.0.1', port) { |server| assert_equal(port, server.addr[1]) }
+  end
+
   def test_push_with_big_meta
     WebMock.enable_net_connect!
     assert(
@@ -427,27 +438,8 @@ class TestBazaRbEdge < Minitest::Test
   end
 
   def test_with_very_short_timeout
-    WebMock.enable_net_connect!
-    host = '127.0.0.1'
-    RandomPort::Pool::SINGLETON.acquire do |port|
-      server = TCPServer.new(host, port)
-      t =
-        Thread.new do
-          socket = server.accept
-          req = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
-          req.parse(socket)
-          req.body
-          sleep(0.1)
-          socket.puts("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc")
-          socket.close
-        end
-      assert_includes(
-        assert_raises(StandardError) do
-          BazaRb.new(host, port, '0000', ssl: false, timeout: 0.01).push('x', 'y', [])
-        end.message, 'timed out in'
-      )
-      t.terminate
-      assert(t.join(1))
+    with_http(200, 'abc', delay: 0.1, timeout: 0.01, retries: 0) do |baza|
+      assert_includes(assert_raises(BazaRb::TimedOut) { baza.push('x', 'y', []) }.message, 'timed out in')
     end
   end
 
@@ -1678,29 +1670,35 @@ class TestBazaRbEdge < Minitest::Test
     end
   end
 
-  def with_http(code, response, opts = {})
+  def with_http(code, response, delay: 0, **opts)
     opts = { ssl: false, timeout: 1 }.merge(opts)
     WebMock.enable_net_connect!
     req = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
     host = '127.0.0.1'
     RandomPort::Pool::SINGLETON.acquire do |port|
       server = TCPServer.new(host, port)
-      t =
+      worker =
         Thread.new do
           socket = server.accept
           req.parse(socket)
           body = req.body
+          sleep(delay) if delay.positive?
           len = req.header['content-length'].first.to_i
           if body.nil? || len == body.size
             socket.puts("HTTP/1.1 #{code} OK\r\nContent-Length: #{response.length}\r\n\r\n#{response}")
           else
             socket.puts("HTTP/1.1 400 Bad Request\r\n")
           end
-          socket.close
+        ensure
+          socket&.close
         end
       yield(BazaRb.new(host, port, '0000', **opts))
-      t.terminate
-      assert(t.join(1))
+    ensure
+      begin
+        worker&.kill&.join
+      ensure
+        server&.close
+      end
     end
     req
   end
