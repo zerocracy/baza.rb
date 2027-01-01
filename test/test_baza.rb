@@ -291,6 +291,7 @@ class TestBazaRb < Minitest::Test
       .given('user is authenticated')
       .given('product exists', { 'pname' => 'pact43' })
       .given('job exists', { 'id' => 542, 'pname' => 'pact43' })
+      .given('job is finished', { 'id' => 542 })
       .upon_receiving('a finished check request')
       .with_request(
         method: 'GET',
@@ -298,7 +299,7 @@ class TestBazaRb < Minitest::Test
       )
       .will_respond_with(
         status: 200,
-        body: match_regex(/^(yes|started .+)$/, 'yes'),
+        body: 'yes',
         headers: { 'Content-Type' => 'text/plain' }
       )
     execute do |server|
