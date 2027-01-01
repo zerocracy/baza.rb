@@ -21,9 +21,13 @@ end
 task default: %i[clean test picks rubocop yard]
 
 require 'rake/testtask'
-desc 'Run all unit tests'
-Rake::TestTask.new(:test) do |t|
+desc 'Clean reports from the previous test run'
+task :clean_test_reports do
   Rake::Cleaner.cleanup_files(['coverage', 'BazaRb-Zerocracy.json'])
+end
+
+desc 'Run all unit tests'
+Rake::TestTask.new(test: :clean_test_reports) do |t|
   t.libs << 'lib' << 'test'
   t.pattern = 'test/**/test_*.rb'
   t.warning = true
