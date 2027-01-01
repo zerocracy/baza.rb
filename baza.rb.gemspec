@@ -3,7 +3,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Zerocracy
 # SPDX-License-Identifier: MIT
 
-require 'English'
 require_relative 'lib/baza-rb/version'
 
 Gem::Specification.new do |s|
@@ -20,7 +19,10 @@ Gem::Specification.new do |s|
   s.authors = ['Yegor Bugayenko']
   s.email = 'yegor256@gmail.com'
   s.homepage = 'https://github.com/zerocracy/baza.rb'
-  s.files = `git ls-files | grep -v -E '^(test/|\\.|renovate)'`.split($RS)
+  s.files =
+    IO.popen(%w[git ls-files -z], chdir: __dir__, &:read).split("\0").reject do |file|
+      file.start_with?('test/', '.', 'renovate')
+    end
   s.rdoc_options = ['--charset=UTF-8']
   s.extra_rdoc_files = ['README.md', 'LICENSE.txt']
   s.add_dependency('base64', '~>0.3')
