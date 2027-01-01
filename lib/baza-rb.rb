@@ -350,17 +350,12 @@ class BazaRb
     end
     id = nil
     elapsed(@loog, level: Logger::INFO) do
-      id = identifier(
-        post(
-          home.append('durable-place'),
-          {
-            'pname' => pname,
-            'file' => File.basename(file),
-            'zip' => File.open(file, 'rb')
-          }
-        ),
-        'X-Zerocracy-DurableId'
-      )
+      File.open(file, 'rb') do |f|
+        id = identifier(
+          post(home.append('durable-place'), { 'pname' => pname, 'file' => File.basename(file), 'zip' => f }),
+          'X-Zerocracy-DurableId'
+        )
+      end
       throw(:"Durable ##{id} (#{file}, #{File.size(file)} bytes) placed for job \"#{pname}\" at #{@host}")
     end
     id
