@@ -9,7 +9,6 @@ gemspec
 gem 'activesupport', '~>8.0', require: false
 gem 'base64', '~>0.3', require: false
 gem 'diff-lcs', '1.6.2', require: false
-gem 'factbase', '~>0.16', require: false
 gem 'minitest', '~>6.0', require: false
 gem 'minitest-reporters', '~>1.7', require: false
 gem 'nio4r', '2.7.5', require: false
