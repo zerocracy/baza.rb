@@ -547,7 +547,7 @@ class TestBazaRb < Minitest::Test
         method: 'GET',
         path: match_regex(%r{^/pull/[1-9][0-9]*\.fb$}, '/pull/47.fb')
       )
-      .will_respond_with(status: match_status_code('success'))
+      .will_respond_with(status: 200)
     execute do |server|
       assert(client(server.port).pull(47))
     end
@@ -595,7 +595,7 @@ class TestBazaRb < Minitest::Test
         method: 'GET',
         path: match_regex(%r{^/durables/[1-9][0-9]*$}, '/durables/427')
       )
-      .will_respond_with(status: match_status_code('success'))
+      .will_respond_with(status: 200)
     execute do |server|
       baza = client(server.port)
       Dir.mktmpdir do |dir|
@@ -618,7 +618,7 @@ class TestBazaRb < Minitest::Test
         path: match_regex(%r{^/durables/[1-9][0-9]*$}, '/durables/54')
       )
       .will_respond_with(
-        status: match_status_code('success'),
+        status: 200,
         body: ''
       )
     execute do |server|
