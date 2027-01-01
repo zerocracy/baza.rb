@@ -198,6 +198,40 @@ class TestBazaRbEdge < Minitest::Test
     )
   end
 
+  def test_places_a_multibyte_file_at_the_limit
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://example.org/csrf').to_return(body: 'token')
+    post = stub_request(:post, 'https://example.org/durable-place').to_return(
+      status: 302, headers: { 'X-Zerocracy-DurableId' => '734' }
+    )
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'release.txt')
+      File.binwrite(file, "\u00e9" * 512)
+      assert_equal(1024, File.size(file))
+      assert_equal(734, fake_baza.durable_place('simple', file))
+      assert_requested(post, times: 1)
+    end
+  end
+
+  def test_counts_bytes_before_placing_a_durable
+    WebMock.disable_net_connect!
+    token = stub_request(:get, 'https://example.org/csrf').to_return(body: 'token')
+    post = stub_request(:post, 'https://example.org/durable-place').to_return(
+      status: 302, headers: { 'X-Zerocracy-DurableId' => '735' }
+    )
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'release.txt')
+      payload = ("\u00e9" * 512) << "\n"
+      assert_equal(513, payload.length)
+      File.binwrite(file, payload)
+      err = assert_raises(RuntimeError) { fake_baza.durable_place('simple', file) }
+      assert_includes(err.message, '1025 bytes')
+      assert_includes(err.message, 'durable_save()')
+      assert_not_requested(token)
+      assert_not_requested(post)
+    end
+  end
+
   def test_durable_place_raises_when_pname_is_too_long
     assert_includes(
       assert_raises(RuntimeError) { fake_baza.durable_place('a' * 33, '/tmp/x') }.message,
