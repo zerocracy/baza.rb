@@ -12,6 +12,7 @@ require 'securerandom'
 require 'shellwords'
 require 'socket'
 require 'stringio'
+require 'timeout'
 require 'uri'
 require 'webrick'
 require_relative 'test__helper'
@@ -1668,9 +1669,13 @@ class TestBazaRbEdge < Minitest::Test
       RandomPort::Pool::SINGLETON.acquire do |port|
         host = '127.0.0.1'
         qbash("bundle exec ruby #{Shellwords.escape(app)} -p #{port}", stdout: Loog::NULL, accept: nil) do
-          loop do
-            break if Typhoeus::Request.get("http://#{host}:#{port}").code == 200
-            sleep(0.1)
+          url = "http://#{host}:#{port}"
+          Timeout.timeout(15, nil, "Sinatra fixture at #{url} did not start in 15 seconds") do
+            loop do
+              probe = Typhoeus::Request.get(url, timeout: 1)
+              break if probe.code == 200 && probe.body == 'I am alive'
+              sleep(0.1)
+            end
           end
           yield(BazaRb.new(host, port, '0000-0000-0000', ssl: false))
         end
