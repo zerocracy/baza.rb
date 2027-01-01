@@ -818,6 +818,7 @@ class BazaRb
     FileUtils.rm_f(file)
     FileUtils.touch(file)
     chunk = 0
+    length = nil
     blanks = [204, 302]
     modes = { 200 => 'wb', 206 => 'ab' }
     elapsed(@loog, level: Logger::INFO) do
@@ -861,6 +862,7 @@ class BazaRb
           sleep(2)
           next
         end
+        range, total, length = crange(rheaders, length) if ret.code == 206
         if gzipped
           begin
             slice = unzip(slice)
@@ -875,8 +877,6 @@ class BazaRb
         end
         @loog.debug(msg.compact.join(', '))
         break if ret.code == 200
-        range, total = crange(rheaders)
-        raise(RuntimeError, "Total size is not valid (#{total.inspect})") unless total.match?(/\A(?:\*|[0-9]+)\z/)
         _b, e = range.split('-', 2)
         raise(RuntimeError, "Range is not valid (#{range.inspect})") if e.nil?
         raise(RuntimeError, "Range is not valid (#{range.inspect})") unless e.match?(/\A[0-9]+\z/)
@@ -889,14 +889,19 @@ class BazaRb
     end
   end
 
-  def crange(headers)
+  def crange(headers, length)
     crange = headers['Content-Range']
     raise(RuntimeError, 'Content-Range header is missing') if crange.nil?
     _, value = crange.split
     raise(RuntimeError, "Content-Range is not valid (#{crange.inspect})") if value.nil?
     range, total = value.split('/', 2)
     raise(RuntimeError, "Content-Range is not valid (#{crange.inspect})") if total.nil?
-    [range, total]
+    raise(RuntimeError, "Total size is not valid (#{total.inspect})") unless total.match?(/\A(?:\*|[0-9]+)\z/)
+    unless total == '*'
+      length ||= total.to_i
+      raise(RuntimeError, "Content-Range total changed from #{length} to #{total}") unless total.to_i == length
+    end
+    [range, total, length]
   end
 
   # Upload file via PUT, using chunked uploads for large files.

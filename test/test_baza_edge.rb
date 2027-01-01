@@ -451,6 +451,31 @@ class TestBazaRbEdge < Minitest::Test
     end
   end
 
+  def test_rejects_contradictory_range_totals
+    WebMock.disable_net_connect!
+    url = 'https://example.org/durables/42'
+    first = { status: 206, body: 'ABC', headers: { 'Content-Range' => 'bytes 0-2/7', 'Content-Length' => '3' } }
+    last = { status: 206, body: 'XYZ', headers: { 'Content-Range' => 'bytes 3-5/6' } }
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'data')
+      stub_request(:get, url).to_return(first, last)
+      assert_includes(
+        assert_raises(RuntimeError) { fake_baza.durable_load(42, file) }.message,
+        'total changed from 7 to 6'
+      )
+      assert_equal('ABC', File.binread(file))
+      stub_request(:get, url).to_return(first, { status: 200, body: 'new' })
+      fake_baza.durable_load(42, file)
+      assert_equal('new', File.binread(file))
+      stub_request(:get, url).to_return(
+        first,
+        { status: 206, body: 'DEFG', headers: { 'Content-Range' => 'bytes 3-6/07' } }
+      )
+      fake_baza.durable_load(42, file)
+      assert_equal('ABCDEFG', File.binread(file))
+    end
+  end
+
   def test_durable_load_in_chunks
     WebMock.disable_net_connect!
     Dir.mktmpdir do |dir|
