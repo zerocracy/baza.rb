@@ -1045,6 +1045,39 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(assert_raises(RuntimeError) { fake_baza.unlock('BAD!', 'owner') }.message, 'is not valid')
   end
 
+  def test_lookup_preserves_the_last_character
+    WebMock.disable_net_connect!
+    prefix = "tool-#{'x' * 26}"
+    first = "#{prefix}1"
+    second = "#{prefix}2"
+    stub_request(:get, "https://example.org/exists/#{first}").to_return(body: 'yes')
+    stub_request(:get, "https://example.org/exists/#{second}").to_return(body: 'no')
+    stub_request(:get, "https://example.org/recent/#{first}.txt").to_return(body: '13')
+    stub_request(:get, "https://example.org/recent/#{second}.txt").to_return(body: '29')
+    client = fake_baza
+    assert(client.name_exists?(first))
+    refute(client.name_exists?(second))
+    assert_equal(13, client.recent(first))
+    assert_equal(29, client.recent(second))
+  end
+
+  def test_rejects_overlong_names_before_either_lookup
+    WebMock.disable_net_connect!
+    name = "tool-#{'x' * 28}"
+    exists = "https://example.org/exists/#{name}"
+    stub_request(:get, exists).to_return(body: 'yes')
+    recent = "https://example.org/recent/#{name}.txt"
+    stub_request(:get, recent).to_return(body: '97')
+    client = fake_baza
+    %i[name_exists? recent].each do |query|
+      err = assert_raises(RuntimeError) { client.public_send(query, name) }
+      assert_includes(err.message, name)
+      assert_includes(err.message, 'too long')
+    end
+    assert_not_requested(:get, exists)
+    assert_not_requested(:get, recent)
+  end
+
   def test_name_exists_raises_when_pname_is_invalid
     assert_includes(assert_raises(RuntimeError) { fake_baza.name_exists?('with space') }.message, 'is not valid')
   end
