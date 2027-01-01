@@ -11,6 +11,13 @@ require_relative 'test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestWorkflows < Minitest::Test
+  def test_generates_the_pact_for_the_release_version
+    steps = YAML.load_file('.rultor.yml').dig('release', 'script').lines.map(&:strip)
+    set = steps.index { |step| step.include?('lib/baza-rb/version.rb') && step.include?('${tag}') }
+    refute_nil(set, 'the release tag must be applied to the client version')
+    assert_operator(set, :<, steps.index('bundle exec rake'), 'contract suite must read the release version')
+  end
+
   def test_all_actions_are_pinned
     Dir['.github/workflows/*.yml'].each do |file|
       YAML.load_file(file)['jobs'].each do |name, job|
