@@ -581,7 +581,7 @@ class TestBazaRb < Minitest::Test
       .will_respond_with(status: 409)
     execute do |server|
       baza = client(server.port)
-      assert_raises(StandardError) { baza.lock('pact2', 'Donald Trump') }
+      assert_includes(assert_raises(RuntimeError) { baza.lock('pact2', 'Donald Trump') }.message, 'already locked')
     end
   end
 
