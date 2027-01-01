@@ -131,6 +131,47 @@ class TestBazaRbEdge < Minitest::Test
     end
   end
 
+  def test_durable_place_binary_form
+    host = '127.0.0.1'
+    ready = Queue.new
+    server = WEBrick::HTTPServer.new(
+      StartCallback: proc { ready << true }, BindAddress: host, Port: 0,
+      AccessLog: [], Logger: WEBrick::Log.new(File::NULL)
+    )
+    server.mount_proc('/csrf') { |_, res| res.body = 'form-token' }
+    fields = nil
+    server.mount_proc('/durable-place') do |req, res|
+      fields = req.query
+      res.status = 302
+      res['X-Zerocracy-DurableId'] = '517'
+    end
+    thread = Thread.new { server.start }
+    begin
+      raise(RuntimeError, 'WEBrick did not start') unless ready.pop(timeout: 3)
+      client = BazaRb.new(host, server.config[:Port], '0000', ssl: false, timeout: 2, retries: 0)
+      bytes = (0..255).to_a.pack('C*') * 4
+      Dir.mktmpdir do |dir|
+        file = File.join(dir, 'archive.bin')
+        File.binwrite(file, bytes)
+        WebMock.disable_net_connect!(allow_localhost: true) do
+          assert_equal(517, client.durable_place('batch-8', file))
+        end
+      end
+      assert_equal('form-token', fields['_csrf'])
+      assert_equal('batch-8', fields['pname'])
+      assert_equal('archive.bin', fields['file'])
+      assert_equal('archive.bin', fields['zip'].filename)
+      assert_equal(bytes, fields['zip'].b)
+    ensure
+      begin
+        server.shutdown
+        thread.kill.join unless thread.join(3)
+      ensure
+        server.listeners.each(&:close)
+      end
+    end
+  end
+
   def test_durable_place
     WebMock.disable_net_connect!
     [fake_baza(compress: true), fake_baza(compress: false)].each do |baza|
