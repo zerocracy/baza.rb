@@ -1551,6 +1551,17 @@ class TestBazaRbEdge < Minitest::Test
     end
   end
 
+  def test_propagates_a_throw_from_the_valve_block
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://example.org/result?badge=probe').to_return(status: 204)
+    run = -> { fake_baza.enter('sample', 'probe', 'checking', nil) { throw(:aborted, 42) } }
+    error = assert_raises(UncaughtThrowError, &run)
+    assert_equal(:aborted, error.tag)
+    assert_equal(42, error.value)
+    assert_equal(42, catch(:aborted) { run.call })
+    assert_not_requested(:post, 'https://example.org/valves')
+  end
+
   def test_enter_yields_once_on_transient_post_failure
     WebMock.disable_net_connect!
     csrf = 'swordfish'
