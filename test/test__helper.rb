@@ -36,14 +36,15 @@ require 'webmock/minitest'
 
 ENV['RACK_ENV'] = 'test'
 
-# Cancels any test that runs longer than one minute.
+# Caps the duration of each test, including setup and teardown.
 # Author:: Yegor Bugayenko (yegor256@gmail.com)
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 module Deadline
+  SECONDS = 180
+
   def run
-    max = 180
-    Timeout.timeout(max, nil, "test #{name} took longer than #{max} seconds") { super }
+    Timeout.timeout(SECONDS, nil, "test #{name} took longer than #{SECONDS} seconds") { super }
   end
 end
 Minitest::Test.prepend(Deadline)
