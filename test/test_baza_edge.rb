@@ -24,6 +24,27 @@ require_relative '../lib/baza-rb/fake'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestBazaRbEdge < Minitest::Test
+  def test_rejects_resize_during_upload
+    WebMock.disable_net_connect!
+    %w[ab abc abcde].each do |replacement|
+      Tempfile.create do |file|
+        File.binwrite(file.path, 'abcd')
+        bodies = []
+        stub_request(:put, 'https://example.org/durables/42').to_return do |request|
+          bodies << request.body
+          File.binwrite(file.path, replacement) if bodies.one?
+          { status: 200 }
+        end
+        baza = BazaRb.new('example.org', 443, '000', compress: false)
+        assert_match(
+          /size changed/,
+          assert_raises(IOError) { baza.durable_save(42, file.path, chunk_size: 2) }.message
+        )
+        assert_equal(replacement.size > 4 ? %w[ab cd] : %w[ab], bodies)
+      end
+    end
+  end
+
   def test_recent_rejects_malformed_job_id
     WebMock.disable_net_connect!
     ['', 'error', '<html>error</html>', '12junk', '0', '-1', '1.5', '1_2', '0x10', "12\n"].each do |body|
