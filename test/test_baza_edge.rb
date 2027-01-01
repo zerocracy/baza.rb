@@ -545,15 +545,22 @@ class TestBazaRbEdge < Minitest::Test
     with_plain('Content-Encoding' => 'br')
   end
 
-  def test_unzip_rejects_compression_bomb
-    bomb = StringIO.new
-    gz = Zlib::GzipWriter.new(bomb)
-    gz.write('x' * (BazaRb::LIMIT_UNCOMPRESSED + 1))
-    gz.close
-    assert_includes(
-      assert_raises(BazaRb::BadCompression) { fake_baza.__send__(:unzip, bomb.string) }.message,
-      'exceeds limit'
-    )
+  def test_pulls_a_factbase_at_the_uncompressed_limit
+    payload = ('x' * (BazaRb::LIMIT_UNCOMPRESSED - 2)).b + "\x00\xff".b
+    compressed(51, payload)
+    result = fake_baza.pull(51)
+    assert_equal(BazaRb::LIMIT_UNCOMPRESSED, result.bytesize)
+    assert_equal(payload, result)
+  rescue BazaRb::BadCompression => e
+    flunk("A factbase exactly at the limit must be readable: #{e.message}")
+  end
+
+  def test_rejects_a_factbase_one_byte_over_the_limit
+    size = BazaRb::LIMIT_UNCOMPRESSED + 1
+    compressed(52, 'x' * size)
+    error = assert_raises(BazaRb::BadCompression) { fake_baza.pull(52) }
+    assert_includes(error.message, 'GET /pull/52.fb')
+    assert_includes(error.message, "Uncompressed size #{size} exceeds limit #{BazaRb::LIMIT_UNCOMPRESSED}")
   end
 
   def test_unzip_damaged_deflate_block
@@ -1615,6 +1622,15 @@ class TestBazaRbEdge < Minitest::Test
   end
 
   private
+
+  def compressed(id, payload)
+    WebMock.disable_net_connect!
+    stub_request(:get, "https://example.org:443/pull/#{id}.fb").to_return(
+      status: 200,
+      headers: { 'Content-Encoding' => 'gzip' },
+      body: Zlib.gzip(payload)
+    )
+  end
 
   def with_gzip(coding)
     WebMock.disable_net_connect!
