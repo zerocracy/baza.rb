@@ -297,25 +297,19 @@ class TestFake < Minitest::Test
     )
   end
 
-  def test_durable_place_raises_when_file_is_empty
+  def test_durable_place_accepts_empty_file
     Dir.mktmpdir do |tmp|
       f = File.join(tmp, 'empty.bin')
       File.write(f, '')
-      assert_equal(
-        'The file must be non-empty',
-        assert_raises(RuntimeError) { BazaRb::Fake.new.durable_place('valid-pname', f) }.message
-      )
+      assert_equal(42, BazaRb::Fake.new.durable_place('valid-pname', f))
     end
   end
 
-  def test_durable_save_raises_when_file_is_empty
+  def test_durable_save_accepts_empty_file
     Dir.mktmpdir do |tmp|
       f = File.join(tmp, 'empty.bin')
       File.write(f, '')
-      assert_equal(
-        'The file must be non-empty',
-        assert_raises(RuntimeError) { BazaRb::Fake.new.durable_save(42, f) }.message
-      )
+      assert_nil(BazaRb::Fake.new.durable_save(42, f))
     end
   end
 
