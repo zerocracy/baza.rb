@@ -1614,6 +1614,38 @@ class TestBazaRbEdge < Minitest::Test
     assert_includes(payload, 'owner=owner')
   end
 
+  def test_payment_validates_receipt_id_header
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://example.org/csrf').to_return(body: 'token')
+    bad = [
+      {}, { 'X-Zerocracy-ReceiptId' => 'bad' }, { 'X-Zerocracy-ReceiptId' => '-1' },
+      { 'X-Zerocracy-ReceiptId' => '0' }
+    ]
+    %w[/account/transfer /account/fee].each do |path|
+      bad.each do |hdrs|
+        stub_request(:post, "https://example.org#{path}").to_return(status: 302, headers: hdrs)
+        assert_raises(RuntimeError) do
+          if path.end_with?('transfer')
+            fake_baza(compress: false).transfer('jeff', 1.0, 'pay')
+          else
+            fake_baza(compress: false).fee('unknown', 1.0, 'pay', 42)
+          end
+        end
+      end
+      stub_request(:post, "https://example.org#{path}").to_return(
+        status: 302, headers: { 'X-Zerocracy-ReceiptId' => '8' }
+      )
+      assert_equal(
+        8,
+        if path.end_with?('transfer')
+          fake_baza(compress: false).transfer('jeff', 1.0, 'pay')
+        else
+          fake_baza(compress: false).fee('unknown', 1.0, 'pay', 42)
+        end
+      )
+    end
+  end
+
   private
 
   def with_gzip(coding)
