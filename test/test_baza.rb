@@ -399,7 +399,10 @@ class TestBazaRb < Minitest::Test
         method: 'PUT',
         path: match_regex(%r{/push/[a-z0-9]+}, '/push/pact72'),
         body: Factbase.new.export,
-        headers: { 'Content-Type' => 'application/octet-stream' }
+        headers: {
+          'Content-Type' => 'application/octet-stream',
+          'X-Zerocracy-Meta' => 'Ym9vbSE= 0YXQtdC5IQ=='
+        }
       )
       .will_respond_with(
         status: 200,
@@ -410,7 +413,7 @@ class TestBazaRb < Minitest::Test
         }
       )
     execute do |server|
-      client(server.port).push('pact72', Factbase.new.export, [])
+      client(server.port).push('pact72', Factbase.new.export, ['boom!', 'хей!'])
     end
   end
 
